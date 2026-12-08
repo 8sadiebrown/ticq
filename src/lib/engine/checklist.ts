@@ -74,7 +74,7 @@ export function buildChecklist(input: {
     id: "debt",
     question: "How does debt compare with cash?",
     finding: cashSpan || debtSpan
-      ? `${debtSpan ? `Debt was ${formatValue(debtSpan.last, "usd")}` : "No debt figure was reported"}${cashSpan ? ` and cash was ${formatValue(cashSpan.last, "usd")}` : ""} at the end of ${(debtSpan ?? cashSpan)!.lastLabel}.${debtSpan && cashSpan && cashSpan.last > 0 ? (debtSpan.last > cashSpan.last ? ` Debt is about ${(debtSpan.last / cashSpan.last).toFixed(1)} times cash.` : " Cash covers the debt.") : ""}`
+      ? `${debtSpan ? `Debt was ${formatValue(debtSpan.last, "usd")} at the end of ${debtSpan.lastLabel}` : `No debt figure appears in the filings for ${fin?.annual.at(-1)?.label ?? "the latest year"}`}${cashSpan ? `; cash was ${formatValue(cashSpan.last, "usd")} at the end of ${cashSpan.lastLabel}` : ""}.${debtSpan && cashSpan && cashSpan.last > 0 ? (debtSpan.last > cashSpan.last ? ` Debt is about ${(debtSpan.last / cashSpan.last).toFixed(1)} times cash.` : " Cash covers the debt.") : ""}`
       : null,
     why: "Debt isn't bad by itself, but heavy debt leaves less room in a downturn, especially when interest rates are high.",
   });

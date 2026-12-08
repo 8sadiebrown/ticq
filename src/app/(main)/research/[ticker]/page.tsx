@@ -58,6 +58,7 @@ function latestIndex(values: (number | null)[]): number {
 function Metric({ row, fin }: { row: MetricRow; fin: Financials }) {
   const index = latestIndex(row.annual);
   const yoy = index >= 0 ? row.annualYoy[index] : null;
+  const older = index >= 0 && index < fin.annual.length - 1;
   const hasQuarters = row.quarterly.some((value) => value !== null);
   return (
     <details className="metric">
@@ -66,6 +67,7 @@ function Metric({ row, fin }: { row: MetricRow; fin: Financials }) {
         <span className="metric-now">
           <span className="num strong">{index >= 0 ? formatValue(row.annual[index], row.unit) : "—"}</span>
           {yoy !== null ? <span className={`num small ${yoy >= 0 ? "up" : "down"}`}>{formatChange(yoy, row.unit)}</span> : null}
+          {older ? <span className="faint small">{fin.annual[index].label}</span> : null}
         </span>
       </summary>
       <p className="small">{row.explain}</p>
