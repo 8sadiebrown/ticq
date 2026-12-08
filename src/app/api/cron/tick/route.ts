@@ -1,0 +1,94 @@
+import { all, get, run } from "@/lib/db";
+import { evaluateAlerts } from "@/lib/engine/alerts";
+import { isMorningBriefDue, isWeeklyRecapDue, localDateKeyInZone } from "@/lib/engine/time";
+import { buildWeeklyRecap } from "@/lib/engine/portfolio";
+import { bootstrap } from "@/lib/seed";
+import { loadWorld } from "@/lib/world";
+import type { UserRecord } from "@/lib/auth";
+
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  const header = request.headers.get("authorization");
+  if (secret && header !== `Bearer ${secret}`) {
+    return Response.json({ error: "unauthorized" }, { status: 401 });
+  }
+  if (!secret && process.env.NODE_ENV === "production") {
+    return Response.json({ error: "CRON_SECRET is required in production" }, { status: 401 });
+  }
+  await bootstrap();
+  const users = await all<UserRecord>("select * from users");
+  const now = new Date();
+  const delivered: string[] = [];
+  for (const user of users) {
+    if (isMorningBriefDue(now, user.timezone)) {
+      const date = localDateKeyInZone(now, user.timezone);
+      const id = `${user.id}:${date}`;
+      const existing = await get("select id from documents where kind = 'brief' and id = ?", [id]);
+      if (!existing) {
+        await run("insert into documents (kind, id, payload) values ('brief', ?, ?)", [
+          id,
+          JSON.stringify({ userId: user.id, localDate: date, demo: false, createdAt: now.toISOString() }),
+        ]);
+        await run("insert into notifications (id, user_id, ticker, title, body, read, created_at) values (?, ?, null, ?, ?, 0, ?)", [
+          `brief-${id}`,
+          user.id,
+          "Ticq · Your 7am Brief",
+          "Your Ticq 7am Brief is ready.",
+          now.toISOString(),
+        ]);
+        delivered.push(id);
+      }
+    }
+    if (isWeeklyRecapDue(now, user.timezone)) {
+      const world = await loadWorld(user);
+      const recap = buildWeeklyRecap({
+        weekLabel: localDateKeyInZone(now, user.timezone),
+        practice: user.use_practice ? { kind: "practice", returnPct: world.practiceReturn ?? 0, movers: world.holdings.filter((h) => h.books.includes("practice")).map((h) => ({ ticker: h.ticker, changePct: h.changePct })) } : null,
+        real: user.use_real ? { kind: "real", returnPct: world.portReturn, movers: world.holdings.filter((h) => h.books.includes("real")).map((h) => ({ ticker: h.ticker, changePct: h.changePct })) } : null,
+        events: world.calendar.filter((event) => event.importance === "high").map((event) => ({ title: event.title, when: event.startsAt.slice(0, 10) })),
+      });
+      await run(
+        "insert into documents (kind, id, payload) values ('recap', ?, ?) on conflict(kind, id) do update set payload = excluded.payload",
+        [`${user.id}:latest`, JSON.stringify(recap)],
+      );
+    }
+    const world = await loadWorld(user);
+    const fired = evaluateAlerts({
+      rules: world.rules.filter((rule) => rule.enabled).map((rule) => ({
+        id: rule.id,
+        ticker: rule.ticker,
+        kind: rule.kind as "pct_move",
+        threshold: rule.threshold === null ? undefined : Number(rule.threshold),
+        forms: rule.forms?.split(","),
+      })),
+      positions: world.positions,
+      watchlist: world.watch,
+      quotes: Object.fromEntries(Object.values(world.quotes).map((quote) => [quote.ticker, { price: quote.price, changePct: quote.price / quote.prev_close - 1, volume: quote.volume, avgVolume: quote.avg_volume }])),
+      events: [],
+      impacts: world.impact.chains.map((chain) => ({
+        ticker: chain.ticker,
+        confidence: chain.confidence,
+        magnitude: chain.magnitude,
+        direction: chain.direction,
+        summary: chain.takeaway,
+      })),
+      alreadyFired: world.notifications.map((item) => item.id),
+      now,
+      timeZone: user.timezone,
+      quietStart: user.quiet_start,
+      quietEnd: user.quiet_end,
+      channels: { inApp: Boolean(user.notify_in_app), push: Boolean(user.notify_push), email: Boolean(user.notify_email) },
+    });
+    for (const alert of fired) {
+      await run("insert into notifications (id, user_id, ticker, title, body, read, created_at) values (?, ?, ?, ?, ?, 0, ?)", [
+        alert.key,
+        user.id,
+        alert.ticker,
+        alert.title,
+        alert.body,
+        now.toISOString(),
+      ]);
+    }
+  }
+  return Response.json({ ok: true, delivered });
+}
