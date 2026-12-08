@@ -41,7 +41,7 @@ async function Body({ searchParams }: { searchParams: Promise<Query> }) {
       <header>
         <p className="kicker">Charts</p>
         <h1>{ticker}</h1>
-        <p className="muted">{world.companies[ticker]?.plain}</p>
+        <p className="muted">{world.companies[ticker]?.plain} <Link href={`/research/${ticker}`}>Research {ticker} ›</Link></p>
         <div className="row">
           {world.holdings.map((holding) => (
             <Link key={holding.ticker} className={holding.ticker === ticker ? "btn" : "pill"} href={`/charts?ticker=${holding.ticker}&range=${range}${compare ? `&compare=${compare}` : ""}`}>{holding.ticker}</Link>

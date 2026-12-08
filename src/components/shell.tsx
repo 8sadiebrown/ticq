@@ -17,6 +17,7 @@ const ICONS = {
 const GROUPS: Record<string, { href: string; label: string }[]> = {
   "/markets": [
     { href: "/markets", label: "Snapshot" },
+    { href: "/research", label: "Research" },
     { href: "/markets/calendar", label: "Calendar" },
     { href: "/charts", label: "Charts" },
     { href: "/screener", label: "Screener" },
@@ -51,7 +52,7 @@ export function Shell({
   live?: boolean;
   children: ReactNode;
 }) {
-  const group = path.startsWith("/markets") || path.startsWith("/charts") || path.startsWith("/screener")
+  const group = path.startsWith("/markets") || path.startsWith("/research") || path.startsWith("/charts") || path.startsWith("/screener")
     ? "/markets"
     : path.startsWith("/portfolio")
       ? "/portfolio"
@@ -101,6 +102,7 @@ export function Shell({
               </summary>
               <div className="menu-pop">
                 <p className="muted" style={{ padding: "8px 10px", margin: 0 }}>{name}</p>
+                <Link href="/research">Research a stock</Link>
                 <Link href="/settings">Settings</Link>
                 <Link href="/alerts">Alerts</Link>
                 <form action={logout}><button type="submit">Sign out</button></form>

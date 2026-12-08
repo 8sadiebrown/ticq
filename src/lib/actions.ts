@@ -410,3 +410,22 @@ export async function saveSubscriptions(formData: FormData) {
   await refresh();
   redirect("/settings?saved=subs#subscriptions");
 }
+
+/**
+ * Watch any listed US company from the research page. The ticker must be in SEC's ticker list or already have
+ * a quote row, so a typo can't land on the watchlist.
+ */
+export async function watchFromResearch(formData: FormData) {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  const ticker = String(formData.get("ticker") || "").trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, "").slice(0, 10);
+  if (!ticker) redirect("/research");
+  const known = await get("select ticker from quotes where ticker = ?", [ticker]);
+  const { lookupTicker } = await import("./sec");
+  if (!known && !(await lookupTicker(ticker).catch(() => null))) redirect(`/research/${encodeURIComponent(ticker)}?error=unknown`);
+  const remove = String(formData.get("remove") || "") === "1";
+  if (remove) await run("delete from watchlist where user_id = ? and ticker = ?", [user.id, ticker]);
+  else await run("insert into watchlist (user_id, ticker) values (?, ?) on conflict(user_id, ticker) do nothing", [user.id, ticker]);
+  await refresh();
+  redirect(`/research/${encodeURIComponent(ticker)}${remove ? "" : "?watched=1"}`);
+}

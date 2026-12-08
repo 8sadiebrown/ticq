@@ -492,3 +492,43 @@ details.panel-details { padding-top: 6px; padding-bottom: 6px; box-shadow: none;
 @media (max-width: 900px) {
   .ticker-strip.five .ticker-card { flex: 0 0 132px; }
 }
+
+/* Research a stock */
+.research .page-head .price { margin: 6px 0 0; }
+.research-actions { margin-top: 12px; }
+.research-actions form { margin: 0; }
+details.fold { background: var(--elev); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; }
+details.fold > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 14px 16px; min-height: 56px; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: "›"; grid-row: 1 / span 2; grid-column: 2; font-size: 22px; color: var(--faint); transition: transform .15s; }
+details.fold[open] > summary::after { transform: rotate(90deg); }
+.fold-title { font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
+.fold-hint { grid-column: 1; color: var(--faint); font-size: 13px; }
+.fold-body { padding: 0 16px 16px; display: grid; gap: 12px; min-width: 0; }
+.checklist { margin: 0; padding-left: 22px; display: grid; gap: 14px; }
+.checklist li { display: grid; gap: 3px; }
+.checklist li::marker { color: var(--faint); font-weight: 700; }
+.checklist .finding { font-size: 15px; }
+.metrics { display: grid; }
+details.metric { border-top: 1px solid var(--line); }
+details.metric:first-child { border-top: 0; }
+details.metric > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; padding: 6px 0; }
+details.metric > summary::-webkit-details-marker { display: none; }
+.metric-name { font-weight: 600; }
+.metric-now { display: inline-flex; gap: 8px; align-items: baseline; white-space: nowrap; }
+details.metric[open] { padding-bottom: 12px; }
+.metric-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px 16px; }
+table.mini { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.mini caption { text-align: left; padding-bottom: 4px; }
+table.mini th, table.mini td { padding: 5px 4px; border-bottom: 1px solid var(--line); text-transform: none; letter-spacing: 0; font-size: 14px; }
+table.mini th { color: var(--muted); font-weight: 500; }
+table.mini td { text-align: right; }
+.look-for { background: var(--bg-2); border-radius: 10px; padding: 8px 10px; margin: 8px 0 0; }
+.tiny { font-size: 12px; margin: 4px 0 0; }
+.filing-card { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; }
+.filing-head { display: grid; gap: 2px; }
+.filing-section h4 { margin: 6px 0 4px; font-size: 15px; }
+.bullets { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 15px; line-height: 1.45; }
+.excerpt { white-space: pre-line; margin: 0; color: var(--muted); }
+.badge.form { color: var(--ink); background: var(--bg-2); border-radius: 6px; padding: 2px 6px; letter-spacing: 0.02em; }
+.plain-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; }

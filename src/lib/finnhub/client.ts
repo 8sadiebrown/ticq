@@ -54,9 +54,10 @@ export async function getGeneralNews(): Promise<LoadResult<LiveNews[]>> {
 export async function getCompanyNews(symbol: string): Promise<LoadResult<LiveNews[]>> {
   const ticker = symbol.toUpperCase();
   const to = new Date();
-  const from = new Date(to.getTime() - 7 * 86400000);
+  // The last 30 days, newest first: the company page shows the first few, the research page more.
+  const from = new Date(to.getTime() - 30 * 86400000);
   const iso = (date: Date) => date.toISOString().slice(0, 10);
-  return cached(`news:${ticker}`, TTL.newsMs, "company-news", { symbol: ticker, from: iso(from), to: iso(to) }, (json) => mapNewsList(json, 8));
+  return cached(`news30:${ticker}`, TTL.newsMs, "company-news", { symbol: ticker, from: iso(from), to: iso(to) }, (json) => mapNewsList(json, 40));
 }
 
 export async function getProfile(symbol: string): Promise<LoadResult<LiveProfile>> {

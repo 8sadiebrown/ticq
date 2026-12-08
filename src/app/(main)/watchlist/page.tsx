@@ -52,7 +52,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ error?: string; 
               marketChange: world.indexes.find((item) => item.id === "SPX")?.changePct ?? undefined,
             }).line);
             return (
-              <Link key={ticker} className="list-row link-row" href={`/watchlist/${ticker}`}>
+              <Link key={ticker} className="list-row link-row" href={company ? `/watchlist/${ticker}` : `/research/${ticker}`}>
                 <span style={{ minWidth: 0, flex: 1 }}>
                   <span className="row-title"><span className="ticker">{ticker}</span> {company?.name && company.name !== ticker ? <span className="faint small">{company.name}</span> : null}</span>
                   <span className="row-sub clamp-2">{why}</span>

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { after } from "next/server";
 import { ensureLinks, ensureSummaries, readSummaries } from "@/lib/summaries/store";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { StockChart } from "@/components/price-chart";
 import { parseRange, type Range } from "@/lib/engine/series";
@@ -30,7 +30,8 @@ async function Body({ params, searchParams }: { params: Promise<{ ticker: string
   const world = await pageWorld();
   const base = world.companies[ticker];
   const quote = world.quotes[ticker];
-  if (!base || !quote) notFound();
+  // Names outside Ticq's sample universe open on the research page, which works for any US-listed company.
+  if (!base || !quote) redirect(`/research/${encodeURIComponent(ticker)}`);
   const company = { ...base };
   const liveCompany = await getCompanyLive(ticker).catch(() => null);
   if (liveCompany?.profile) {
@@ -79,6 +80,7 @@ async function Body({ params, searchParams }: { params: Promise<{ ticker: string
         <h1>{company.name}</h1>
         <p className="price num">{money(quote.price, 2)} <span className={change >= 0 ? "up" : "down"}>{signedPct(change)}</span></p>
         <p className="muted">{cleanCopy(move.line)}</p>
+        <p className="small"><Link href={`/research/${ticker}`}>Research {ticker}: financials, filings and a checklist ›</Link></p>
       </header>
 
       <section className="panel chart-panel">

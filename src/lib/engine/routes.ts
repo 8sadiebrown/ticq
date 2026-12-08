@@ -9,6 +9,7 @@ export const APP_ROUTES = [
   "/brief/archive",
   "/search",
   "/markets",
+  "/research",
   "/markets/calendar",
   "/charts",
   "/screener",
