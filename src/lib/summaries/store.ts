@@ -289,10 +289,11 @@ async function writeBackoff(value: Backoff | null): Promise<void> {
   await run("insert into meta (key, value) values (?, ?) on conflict(key) do update set value = excluded.value", [BACKOFF_KEY, JSON.stringify(value)]);
 }
 
-async function updateRecord(id: string, patch: Partial<SummaryRecord>): Promise<void> {
+async function updateRecord(id: string, patch: Partial<SummaryRecord>, remove: (keyof SummaryRecord)[] = []): Promise<void> {
   const row = await get<{ payload: string }>("select payload from documents where kind = ? and id = ?", [KIND, id]);
   if (!row) return;
   const record = { ...(JSON.parse(row.payload) as SummaryRecord), ...patch };
+  for (const key of remove) delete record[key];
   await run("update documents set payload = ? where kind = ? and id = ?", [JSON.stringify(record), KIND, id]);
 }
 
@@ -364,7 +365,8 @@ export async function runAiSummaryTick(options: { calls?: number; deadlineMs?: n
         await updateRecord(item.id, { ai: grounded, aiModel: call.model, aiStatus: "done" });
         result.rewritten++;
       } else if (output) {
-        await updateRecord(item.id, { aiStatus: "rejected", aiModel: call.model });
+        // Drop any earlier rewrite so the extracted text is what readers see.
+        await updateRecord(item.id, { aiStatus: "rejected", aiModel: call.model }, ["ai"]);
         result.rejected++;
       } else {
         const row = rows.find((r) => r.id === item.id);

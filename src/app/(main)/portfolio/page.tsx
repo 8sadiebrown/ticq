@@ -28,6 +28,7 @@ function alertTitle(title: string) {
 
 function shortDate(iso: string): string {
   const date = new Date(`${iso}T12:00:00Z`);
+  if (!iso) return "Date unknown";
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 
@@ -188,7 +189,10 @@ async function Body({ searchParams }: { searchParams: Promise<Query> }) {
                               <label><input type="radio" name="side" value="sell" defaultChecked={lot.side === "sell"} /> Sell</label>
                             </div>
                             <div className="form-grid">
-                              <label className="field">Date<input name="at" type="date" defaultValue={lot.at} max={today} required /></label>
+                              <div className="field">
+                                <label>Date<input name="at" type="date" defaultValue={lot.at} max={today} /></label>
+                                <label className="check-inline"><input type="checkbox" name="unknownDate" defaultChecked={!lot.at} /> I don&apos;t know the date</label>
+                              </div>
                               <label className="field">Shares<input name="shares" type="number" inputMode="decimal" min="0" step="any" defaultValue={lot.shares} required /></label>
                               <label className="field">Price<input name="price" type="number" inputMode="decimal" min="0" step="any" defaultValue={lot.price} required /></label>
                               <label className="field">Fees<input name="fees" type="number" inputMode="decimal" min="0" step="any" defaultValue={lot.fees || ""} /></label>
@@ -290,9 +294,9 @@ async function Body({ searchParams }: { searchParams: Promise<Query> }) {
         <form className="grid" action={importHoldings} style={{ marginTop: 8 }}>
           <p className="muted small" style={{ margin: 0 }}>
             Two formats work. <strong>Holdings:</strong> ticker, shares, cost_basis, purchase_date (sets each ticker to one starting purchase).{" "}
-            <strong>Transactions:</strong> date, ticker, side, shares, price, fees (adds each row; exact duplicates are skipped). Imports go to your real holdings.
+            <strong>Transactions:</strong> date, ticker, side, shares, price, fees (adds each row; exact duplicates are skipped). Imports go to your real holdings. Leave the date blank if you don&apos;t know it; it will show as &quot;Date unknown&quot;.
           </p>
-          <textarea name="csv" rows={6} defaultValue={"date,ticker,side,shares,price,fees\n2026-03-12,AMZN,buy,5,180,0\n2026-08-04,AMZN,buy,3,210,0"} />
+          <textarea name="csv" rows={6} placeholder={"Paste your CSV here, e.g.\ndate,ticker,side,shares,price,fees\n2026-03-12,AMZN,buy,5,180,0"} />
           <button className="btn" type="submit">Import</button>
         </form>
       </details>

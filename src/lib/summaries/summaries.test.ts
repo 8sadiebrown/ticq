@@ -132,7 +132,7 @@ describe("paywalled sources", () => {
 });
 
 import { directLink, needsResolve, pickArticle, resolveArticleUrl } from "./links";
-import { callGemini, geminiEnabled, geminiModel, groundedRewrite } from "./gemini";
+import { callGemini, geminiEnabled, geminiModel, groundedRewrite, importantFigures, keepsFigures, rewriteRequest } from "./gemini";
 
 describe("real article links", () => {
   it("treats Finnhub and Google News links as redirects to resolve, publisher links as direct", () => {
@@ -196,5 +196,37 @@ describe("Gemini rewrite", () => {
     expect((seen?.headers as Record<string, string>)["x-goog-api-key"]).toBe("secret");
     const limited: FetchLike = async () => new Response(JSON.stringify({ error: { message: "quota", details: [{ retryDelay: "17s" }] } }), { status: 429 });
     expect(await callGemini([input], { apiKey: "k", model: "m", fetcher: limited })).toMatchObject({ ok: false, status: 429, retryAfterMs: 17000 });
+  });
+  const oil = {
+    id: "oil",
+    headline: "Oil settles down almost 2% on mixed supply outlook",
+    text: "Oil prices settled almost 2% lower on Monday after a choppy session on a mixed supply outlook, as the global oil market remained on course to return to a surplus soon despite continuing attacks on tankers in the Middle East. Brent crude futures settled down $1.74, or 1.9%, at $89.89 a barrel. US West Texas Intermediate crude fell $1.56, or 1.88%, to $81.59 a barrel.",
+  };
+
+  it("finds the prices, percentages and money amounts in a source, in reading order", () => {
+    expect(importantFigures(`${oil.headline} ${oil.text}`)).toEqual(["2%", "$1.74", "1.9%", "$89.89", "$1.56", "1.88%", "$81.59"]);
+    expect(importantFigures("Nvidia boosts its donation from $5 million to $25 million in late 2025")).toEqual(["$5m", "$25m"]);
+  });
+
+  it("rejects a rewrite that drops the key prices, like the oil story losing Brent and WTI", () => {
+    const dropped = "Oil prices settled nearly two percent lower following a choppy session. The decline occurred amid a mixed supply outlook while the global market remains on course to return to a surplus.";
+    expect(keepsFigures(`${oil.headline} ${oil.text}`, dropped)).toBe(false);
+    expect(groundedRewrite(oil, dropped)).toBe("");
+    const kept = "Oil prices settled almost 2% lower after a choppy session amid a mixed supply outlook. Brent crude futures settled down $1.74, or 1.9%, at $89.89 a barrel, while US West Texas Intermediate crude fell $1.56, or 1.88%, to $81.59 a barrel.";
+    expect(groundedRewrite(oil, kept)).toContain("$89.89");
+    expect(groundedRewrite(oil, kept)).toContain("$81.59");
+  });
+
+  it("treats spelled-out figures as kept, and needs all figures when there are two or fewer", () => {
+    expect(keepsFigures("Zumiez saw a 6% comparable-sales decline.", "Zumiez saw a six percent comparable-sales decline this quarter.")).toBe(true);
+    expect(keepsFigures("Donation from $5 million to $25 million", "The donation increased from five million to twenty-five million dollars.")).toBe(true);
+    expect(keepsFigures("Oracle shares crashed 18.3% in the past month.", "Oracle shares fell sharply in the past month on balance sheet concerns.")).toBe(false);
+    expect(keepsFigures("Rate steady at 4.85%. Cut priced at 65%, up from 50%.", "The rate stayed at 4.85%. A cut is priced at a 65% chance.")).toBe(true);
+  });
+
+  it("asks Gemini to keep figures as numerals", () => {
+    const system = rewriteRequest([oil]).systemInstruction.parts[0].text;
+    expect(system).toMatch(/Keep the key specifics/);
+    expect(system).toMatch(/never spelled out/);
   });
 });

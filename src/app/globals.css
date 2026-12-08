@@ -449,3 +449,22 @@ details.panel-details { padding-top: 6px; padding-bottom: 6px; box-shadow: none;
 .toggle-row input { width: 22px; height: 22px; accent-color: var(--accent); }
 .note-box { background: var(--bg-2); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; color: var(--muted); margin: 0; }
 @media (max-width: 380px) { .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Readable 7am Brief */
+.read-brief-body { display: grid; gap: 18px; font-size: 17px; line-height: 1.55; }
+.read-brief-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 22px; counter-reset: brief; }
+.read-brief-list li { counter-increment: brief; position: relative; padding-left: 34px; }
+.read-brief-list li::before { content: counter(brief); position: absolute; left: 0; top: 2px; width: 24px; height: 24px; border-radius: 50%; background: var(--bg-2); color: var(--muted, #666); font-size: 13px; font-weight: 600; display: grid; place-items: center; }
+.read-brief-list h2 { font-size: 19px; line-height: 1.3; margin: 0 0 6px; }
+.read-brief-list p { margin: 0; }
+.brief-title-link { color: inherit; text-decoration: none; display: inline-block; }
+.brief-title-link .read-hint { display: block; font-size: 13px; font-weight: 500; color: var(--accent); margin-top: 2px; }
+
+/* Ticker autocomplete (tap-friendly on iPhone) */
+.ticker-picker { position: relative; }
+.ticker-suggestions { position: relative; z-index: 1; margin: 6px 0 0; padding: 4px; list-style: none; background: var(--card, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12); max-height: 280px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.ticker-suggestions button { display: grid; grid-template-columns: 64px 1fr auto; gap: 10px; align-items: center; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; border-radius: 8px; }
+.ticker-suggestions button:active { background: var(--bg-2); }
+.check-inline { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; margin-top: 6px; }
+.check-inline input { width: 18px; height: 18px; accent-color: var(--accent); }
+.link-btn { border: 0; background: none; padding: 4px 0 0; color: var(--accent); font: inherit; font-size: 13px; text-align: left; }

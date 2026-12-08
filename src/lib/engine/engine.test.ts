@@ -678,4 +678,18 @@ describe("transaction lots", () => {
     expect(lots.errors).toEqual([]);
     expect(lots.rows.map((row) => [row.side, row.shares, row.price, row.at, row.fees])).toEqual([["buy", 5, 180, "2026-03-12", 0], ["buy", 3, 210, "2026-08-04", 1], ["sell", 2, 230, "2026-09-01", 0]]);
   });
+  it("allows a starting position with no date, and a total amount paid instead of a price", () => {
+    expect(readLotDraft({ ticker: "AAPL", shares: "4", price: "190", unknownDate: "on" }, "2026-12-08")).toMatchObject({ ok: true, draft: { at: "" } });
+    expect(readLotDraft({ ticker: "AAPL", shares: "4", total: "760", costMode: "total", unknownDate: "on" }, "2026-12-08")).toMatchObject({ ok: true, draft: { price: 190, at: "" } });
+    expect(readLotDraft({ ticker: "AAPL", shares: "4", price: "1", total: "760", costMode: "price" }, "2026-12-08")).toMatchObject({ ok: true, draft: { price: 1, at: "2026-12-08" } });
+  });
+  it("keeps a blank CSV date as unknown, and counts undated starting positions first", () => {
+    const csv = parseLotsCsv("ticker,shares,cost_basis,purchase_date\nMSFT,2,400,", "2026-12-08");
+    expect(csv.errors).toEqual([]);
+    expect(csv.rows[0].at).toBe("");
+    const totals = lotTotals([lot("later", "buy", 2, 100, "2026-01-05"), lot("start", "buy", 2, 50, ""), lot("sell", "sell", 1, 120, "2026-02-01")]);
+    expect(totals.oversold).toBeNull();
+    expect(totals.shares).toBe(3);
+    expect(totals.avgCost).toBeCloseTo(75);
+  });
 });

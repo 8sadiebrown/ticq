@@ -17,6 +17,8 @@ import { scoreImpact } from "@/lib/engine/stories";
 import { longDate, signedPct } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
 import { getTodaysBriefAudio } from "@/lib/tts/brief-audio";
+import { filterBriefStories } from "@/lib/engine/relevance";
+import { readBriefLabels } from "@/lib/relevance-gemini";
 import { greetingForHour, localDateKeyInZone, zonedParts } from "@/lib/engine/time";
 
 export const metadata = { title: "Your 7am Brief" };
@@ -61,7 +63,9 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
   const parts = zonedParts(now, world.user.timezone);
   const hello = greetingForHour(parts.hour);
   const first = world.user.name.split(" ")[0] || "there";
-  const stories = world.stories.map((story) => ({ ...story, impactScore: scoreImpact(story, now) }));
+  // The brief (text and spoken) keeps market-relevant stories whose summary matches the headline.
+  const briefLabels = await readBriefLabels(world.stories.map((story) => story.id)).catch(() => ({}));
+  const stories = filterBriefStories(world.stories, briefLabels).map((story) => ({ ...story, impactScore: scoreImpact(story, now) }));
   const scripts = buildBriefScripts({
     dateLabel,
     firstName: first,
@@ -106,7 +110,10 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
     <div className="grid page">
       <header className="page-head">
         <p className="kicker">{hello}, {first}</p>
-        <h1>Your 7am Brief</h1>
+        <Link href="/brief/read" className="brief-title-link" aria-label="Read your 7am Brief as text">
+          <h1>Your 7am Brief</h1>
+          <span className="read-hint">Read the brief ›</span>
+        </Link>
         <p className="muted">{dateLabel}</p>
         <div className="row" style={{ marginTop: 14 }}>
           <PlayButton tracks={fullTracks} label={`Play brief · ${minutes} min`} />

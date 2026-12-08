@@ -3,7 +3,8 @@ import { evaluateAlerts } from "@/lib/engine/alerts";
 import { isMorningBriefDue, isWeeklyRecapDue, localDateKeyInZone } from "@/lib/engine/time";
 import { buildWeeklyRecap } from "@/lib/engine/portfolio";
 import { bootstrap } from "@/lib/seed";
-import { loadWorld } from "@/lib/world";
+import { loadSharedStories, loadWorld } from "@/lib/world";
+import { classifyBriefStories } from "@/lib/relevance-gemini";
 import type { UserRecord } from "@/lib/auth";
 import { runBriefAudioTick } from "@/lib/tts/brief-audio";
 import { runAiSummaryTick, runSummaryTick, type AiTickResult } from "@/lib/summaries/store";
@@ -129,6 +130,13 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error("ai summary tick failed", error);
   }
+  // Optional Gemini second opinion on which stories belong in the 7am Brief (cached; keyword scorer is the fallback).
+  let relevance: { enabled: boolean; labeled: number; skipped?: string } = { enabled: false, labeled: 0, skipped: "error" };
+  try {
+    relevance = await classifyBriefStories(await loadSharedStories(), { limit: 15, timeoutMs: 10_000 });
+  } catch (error) {
+    console.error("brief relevance tick failed", error);
+  }
   // One shared MP3 for the day's brief. Does nothing unless TTS_ENABLED=true and it is the morning window.
   let audio: { status: string } = { status: "off" };
   try {
@@ -137,5 +145,5 @@ export async function GET(request: Request) {
     console.error("brief audio tick failed", error);
     audio = { status: "error" };
   }
-  return Response.json({ ok: true, delivered, audio: audio.status, summaries, feeds, ai });
+  return Response.json({ ok: true, delivered, audio: audio.status, summaries, feeds, ai, relevance });
 }

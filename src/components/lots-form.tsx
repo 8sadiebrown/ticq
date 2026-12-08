@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { addLot } from "@/lib/actions";
 
 type Option = { ticker: string; name: string; price: number };
@@ -32,6 +32,26 @@ export function AddLotForm({
   const [priceTouched, setPriceTouched] = useState(false);
   const [book, setBook] = useState(books.some((item) => item.kind === defaultBook) ? defaultBook : books[0]?.kind ?? "real");
   const [live, setLive] = useState<Record<string, number>>({});
+  const [open, setOpen] = useState(false);
+  const [unknownDate, setUnknownDate] = useState(false);
+  const [costMode, setCostMode] = useState<"price" | "total">("price");
+  const dateId = useId();
+  const priceId = useId();
+  const tickerId = useId();
+  const listId = useId();
+  const query = ticker.trim().toUpperCase();
+  const suggestions = useMemo(() => {
+    const starts = options.filter((option) => option.ticker.startsWith(query));
+    const named = options.filter((option) => !option.ticker.startsWith(query) && option.name.toUpperCase().includes(query));
+    return [...starts, ...named].slice(0, 8);
+  }, [options, query]);
+  const showSuggestions = open && suggestions.length > 0 && !(suggestions.length === 1 && suggestions[0].ticker === query);
+  const pick = (value: string) => {
+    setTicker(value);
+    setOpen(false);
+    const quote = priceOf(value);
+    if (quote && !priceTouched) setPrice(quote.toFixed(2));
+  };
   const symbol = ticker.trim().toUpperCase();
   // Prefill with the live quote when there is one (the list's price can be a sample for names not followed yet).
   useEffect(() => {
@@ -76,31 +96,71 @@ export function AddLotForm({
         <label><input type="radio" name="side" value="sell" /> Sell</label>
       </div>
       <div className="form-grid">
-        <label className="field span-2">Ticker
+        <div className="field span-2 ticker-picker">
+          <label htmlFor={tickerId}>Ticker{defaultTicker ? <span className="faint small"> · change it to add another company</span> : null}</label>
           <input
+            id={tickerId}
             name="ticker"
-            list="lot-tickers"
             value={ticker}
             autoCapitalize="characters"
             autoComplete="off"
-            placeholder="AMZN"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="done"
+            placeholder="Type a ticker or company, e.g. AMZN"
             required
+            role="combobox"
+            aria-expanded={showSuggestions}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            onFocus={() => setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 150)}
             onChange={(event) => {
               const next = event.target.value.toUpperCase();
               setTicker(next);
+              setOpen(true);
               const quote = priceOf(next);
               if (quote && !priceTouched) setPrice(quote.toFixed(2));
             }}
           />
-        </label>
-        <datalist id="lot-tickers">
-          {options.map((option) => <option key={option.ticker} value={option.ticker}>{option.name}</option>)}
-        </datalist>
-        <label className="field">Date<input name="at" type="date" defaultValue={today} max={today} required /></label>
+          {showSuggestions ? (
+            <ul id={listId} className="ticker-suggestions" role="listbox">
+              {suggestions.map((option) => (
+                <li key={option.ticker} role="option" aria-selected={option.ticker === symbol}>
+                  <button
+                    type="button"
+                    // Keep focus in the input so the list does not close before the tap registers (iOS Safari).
+                    onPointerDown={(event) => event.preventDefault()}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => pick(option.ticker)}
+                  >
+                    <span className="ticker">{option.ticker}</span>
+                    <span className="muted">{option.name}</span>
+                    {option.price > 0 ? <span className="num faint">${option.price.toFixed(2)}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <div className="field">
+          <label htmlFor={dateId}>Date</label>
+          <input id={dateId} name="at" type="date" defaultValue={today} max={today} disabled={unknownDate} />
+          <label className="check-inline"><input type="checkbox" name="unknownDate" checked={unknownDate} onChange={(event) => setUnknownDate(event.target.checked)} /> I don&apos;t know the date</label>
+        </div>
         <label className="field">Shares<input name="shares" type="number" inputMode="decimal" min="0" step="any" placeholder="5" required /></label>
-        <label className="field">Price per share
-          <input name="price" type="number" inputMode="decimal" min="0" step="any" value={price} placeholder="0.00" required onChange={(event) => { setPrice(event.target.value); setPriceTouched(true); }} />
-        </label>
+        <div className="field">
+          <label htmlFor={priceId}>{costMode === "total" ? "Total amount paid" : "Price per share"}</label>
+          {costMode === "total" ? (
+            <input key="total" id={priceId} name="total" type="number" inputMode="decimal" min="0" step="any" placeholder="e.g. 760" required />
+          ) : (
+            <input key="price" id={priceId} name="price" type="number" inputMode="decimal" min="0" step="any" value={price} placeholder="0.00" required onChange={(event) => { setPrice(event.target.value); setPriceTouched(true); }} />
+          )}
+          <input type="hidden" name="costMode" value={costMode} />
+          <button type="button" className="link-btn small" onClick={() => setCostMode(costMode === "total" ? "price" : "total")}>
+            {costMode === "total" ? "Enter price per share instead" : "Enter total amount paid instead"}
+          </button>
+        </div>
         <label className="field">Fees<input name="fees" type="number" inputMode="decimal" min="0" step="any" placeholder="Optional" /></label>
         <label className="field span-2">Note<input name="note" maxLength={140} placeholder="Optional, e.g. bought on the dip" /></label>
       </div>

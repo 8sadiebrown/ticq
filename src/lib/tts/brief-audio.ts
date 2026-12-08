@@ -7,6 +7,8 @@ import { database, get } from "../db";
 import { BRIEF_AUDIO_ZONE, type Env } from "../engine/brief-audio";
 import { localDateKeyInZone } from "../engine/time";
 import { loadSharedStories } from "../world";
+import { filterBriefStories } from "../engine/relevance";
+import { readBriefLabels } from "../relevance-gemini";
 import { synthesizeSpeech } from "./eleven";
 import { ensureBriefAudio, type BriefAudioRecord, type BriefAudioStore, type PipelineResult } from "./pipeline";
 
@@ -55,12 +57,16 @@ export async function runBriefAudioTick(env: Env = process.env, now = new Date()
     env,
     now,
     store: dbStore,
-    loadStories: async () =>
-      (await loadSharedStories()).map((story) => {
+    // Only market-relevant stories with a summary that matches the headline go into the 7am script.
+    loadStories: async () => {
+      const shared = await loadSharedStories();
+      const labels = await readBriefLabels(shared.map((story) => story.id)).catch(() => ({}));
+      return filterBriefStories(shared, labels).map((story) => {
         const live = Boolean((story as { live?: boolean }).live);
         // A live headline is read with the first two sentences of its summary, never a placeholder about where it came from.
         return { headline: story.headline, takeaway: live ? firstSentences(cleanCopy(story.summary), 2) : story.takeaway, meansForYou: story.meansForYou, live };
-      }),
+      });
+    },
     synthesize: synthesizeSpeech,
     upload: async (pathname, bytes) => {
       const blob = await put(pathname, bytes, { access: "public", contentType: "audio/mpeg", addRandomSuffix: true, cacheControlMaxAge: 31536000 });

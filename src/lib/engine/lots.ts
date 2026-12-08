@@ -31,9 +31,14 @@ export type LotTotals = {
 
 const EPS = 1e-9;
 
+/** Unknown dates ("") are treated as the earliest possible date: a starting position comes before dated trades. */
+function dateKey(at: string): string {
+  return at || "0000-00-00";
+}
+
 export function sortLots<T extends Pick<Lot, "at" | "createdAt" | "side">>(lots: T[]): T[] {
   // Same-day buys count before same-day sells so a buy-then-sell day works in any entry order.
-  return [...lots].sort((a, b) => a.at.localeCompare(b.at) || (a.side === b.side ? 0 : a.side === "buy" ? -1 : 1) || a.createdAt.localeCompare(b.createdAt));
+  return [...lots].sort((a, b) => dateKey(a.at).localeCompare(dateKey(b.at)) || (a.side === b.side ? 0 : a.side === "buy" ? -1 : 1) || a.createdAt.localeCompare(b.createdAt));
 }
 
 export function lotTotals(lots: Pick<Lot, "id" | "side" | "shares" | "price" | "fees" | "at" | "createdAt">[]): LotTotals {
@@ -71,6 +76,9 @@ export function cashEffect(lot: Pick<Lot, "side" | "shares" | "price" | "fees">)
   return lot.side === "buy" ? -(gross + (lot.fees || 0)) : gross - (lot.fees || 0);
 }
 
+/** Stored in lots.at when the user does not know the purchase date. Sorts before any real date. */
+export const UNKNOWN_DATE = "";
+
 export type LotDraft = { ticker: string; side: LotSide; shares: number; price: number; fees: number; note: string; at: string };
 
 /** Validates a transaction typed into the form. Returns a plain message on a problem. */
@@ -80,16 +88,25 @@ export function readLotDraft(input: Record<string, unknown>, today: string): { o
   const shares = Number(input.shares);
   const price = Number(input.price);
   const fees = input.fees === undefined || input.fees === null || input.fees === "" ? 0 : Number(input.fees);
-  const at = String(input.at ?? "").trim() || today;
+  // "I don't know the date": stored as an empty date and shown as "Date unknown".
+  const unknownDate = ["on", "1", "true", "yes"].includes(String(input.unknownDate ?? "").toLowerCase()) || String(input.at ?? "").trim().toLowerCase() === "unknown";
+  const at = unknownDate ? UNKNOWN_DATE : String(input.at ?? "").trim() || today;
+  // A starting position can be entered as the total amount paid instead of the price per share.
+  const total = input.total === undefined || input.total === null || input.total === "" ? null : Number(input.total);
   const note = String(input.note ?? "").trim().slice(0, 140);
   if (!/^[A-Z][A-Z.\-]{0,9}$/.test(ticker)) return { ok: false, error: "Enter a ticker, like AMZN." };
   if (!(shares > 0) || shares > 1e9) return { ok: false, error: "Shares has to be more than zero." };
-  if (!(price >= 0) || price > 1e7) return { ok: false, error: "Enter the price per share." };
+  let perShare = price;
+  if (total !== null && String(input.costMode ?? "total") === "total") {
+    if (!(total >= 0) || total > 1e12) return { ok: false, error: "Enter the total amount paid." };
+    perShare = Math.round((total / shares) * 1e6) / 1e6;
+  }
+  if (!(perShare >= 0) || perShare > 1e7) return { ok: false, error: "Enter the price per share." };
   if (!(fees >= 0)) return { ok: false, error: "Fees can't be negative." };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(at) || Number.isNaN(Date.parse(`${at}T00:00:00Z`))) return { ok: false, error: "Pick a date." };
+  if (at !== UNKNOWN_DATE && (!/^\d{4}-\d{2}-\d{2}$/.test(at) || Number.isNaN(Date.parse(`${at}T00:00:00Z`)))) return { ok: false, error: "Pick a date." };
   if (at > today) return { ok: false, error: "The date can't be in the future." };
-  if (at < "1970-01-01") return { ok: false, error: "Pick a later date." };
-  return { ok: true, draft: { ticker, side, shares, price, fees, note, at } };
+  if (at !== UNKNOWN_DATE && at < "1970-01-01") return { ok: false, error: "Pick a later date." };
+  return { ok: true, draft: { ticker, side, shares, price: perShare, fees, note, at } };
 }
 
 export type CsvLot = { ticker: string; side: LotSide; shares: number; price: number; fees: number; at: string; note: string };
@@ -123,7 +140,8 @@ export function parseLotsCsv(text: string, today: string): { mode: "holdings" | 
     const sideText = sideAt >= 0 ? (cells[sideAt] ?? "").toLowerCase() : "buy";
     const side: LotSide | null = /^(buy|bought|b)$/.test(sideText) ? "buy" : /^(sell|sold|s)$/.test(sideText) ? "sell" : null;
     const rawDate = dateAt >= 0 ? cells[dateAt] ?? "" : "";
-    const date = normalizeDate(rawDate) ?? (rawDate ? null : today);
+    // A blank date (or no date column) means the purchase date is unknown, not today.
+    const date = normalizeDate(rawDate) ?? (rawDate ? null : UNKNOWN_DATE);
     const read = readLotDraft(
       {
         ticker: cells[tickerAt],
@@ -133,10 +151,11 @@ export function parseLotsCsv(text: string, today: string): { mode: "holdings" | 
         fees: feesAt >= 0 ? (cells[feesAt] ?? "").replace(/[$,]/g, "") : "",
         note: noteAt >= 0 ? cells[noteAt] : "",
         at: date ?? "bad",
+        unknownDate: date === UNKNOWN_DATE ? "on" : "",
       },
       today,
     );
-    if (!side || !date || !read.ok) {
+    if (!side || date === null || !read.ok) {
       errors.push(`Row ${index + 2} could not be read.`);
       return;
     }

@@ -103,3 +103,31 @@ export function chunkText(text: string, limit = 9000): string[] {
   if (current.trim()) chunks.push(current.trim());
   return chunks;
 }
+
+export type ScriptSection = { lead?: string; headline?: string; body: string };
+
+/**
+ * Splits a stored shared script back into readable parts: the opening line, one part per story (lead,
+ * headline, summary), and the closing line. Falls back to one part if the script has an unknown shape.
+ */
+export function parseSharedBriefScript(script: string): { intro: string; stories: ScriptSection[]; outro: string } {
+  const text = script.replace(/\s+/g, " ").trim();
+  const outroMatch = /That is your 7am Brief\..*$/.exec(text);
+  const outro = outroMatch ? outroMatch[0] : "";
+  const core = outroMatch ? text.slice(0, outroMatch.index).trim() : text;
+  const leadRe = /(?:^|\s)(First up\.|Next\.|And last\.)\s/g;
+  const marks: { index: number; lead: string; end: number }[] = [];
+  for (const match of core.matchAll(leadRe)) {
+    const lead = match[1];
+    const index = match.index + match[0].indexOf(lead);
+    marks.push({ index, lead, end: match.index + match[0].length });
+  }
+  if (!marks.length) return { intro: core, stories: [], outro };
+  const intro = core.slice(0, marks[0].index).trim();
+  const stories = marks.map((mark, i) => {
+    const chunk = core.slice(mark.end, i + 1 < marks.length ? marks[i + 1].index : core.length).trim();
+    const split = /^(.+?[.!?])\s+([\s\S]*)$/.exec(chunk);
+    return split ? { lead: mark.lead, headline: split[1], body: split[2] } : { lead: mark.lead, headline: chunk, body: "" };
+  });
+  return { intro, stories, outro };
+}
