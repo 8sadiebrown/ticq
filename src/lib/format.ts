@@ -1,3 +1,5 @@
+import { resolveTimeZone } from "./engine/time";
+
 export function money(value: number, digits = 0): string {
   const abs = Math.abs(value).toLocaleString("en-US", {
     minimumFractionDigits: digits,
@@ -49,7 +51,7 @@ export function chartCloseLine(ticker: string, input: { sampleClose?: number; li
 
 export function longDate(date: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", {
-    timeZone,
+    timeZone: resolveTimeZone(timeZone),
     weekday: "long",
     month: "long",
     day: "numeric",

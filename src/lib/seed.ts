@@ -36,7 +36,10 @@ function isoDaysAgo(days: number, now = new Date()): string {
 async function seed(): Promise<void> {
   await io();
   await migrate();
-  const existing = await get<{ n: number }>("select count(*) as n from users");
+  // "asof" is the last row seed() writes, so its presence means a complete seed. Checking it (not the
+  // users table) lets a half-finished seed resume, and "insert or ignore" lets concurrent serverless
+  // instances seed at the same time without tripping over each other's rows.
+  const existing = await get<{ n: number }>("select count(*) as n from meta where key = 'asof'");
   if (existing && Number(existing.n) > 0) {
     await run("update users set timezone = ? where id = ? and timezone = ?", ["America/New_York", "user_demo", "Asia/Tokyo"]);
     return;
@@ -84,28 +87,28 @@ async function seed(): Promise<void> {
     const spyReturns = factorReturns.market.map((value) => value * 1 + (random() - 0.5) * 0.001);
     assetReturns.SPY = spyReturns;
     const betas = recoverBetas(assetReturns, factorReturns);
-    await run("insert into meta (key, value) values (?, ?)", ["edges", JSON.stringify(EDGES)]);
-    await run("insert into meta (key, value) values (?, ?)", ["exposure", JSON.stringify(EXPOSURE_NOTES)]);
-    await run("insert into meta (key, value) values (?, ?)", ["betas", JSON.stringify(betas)]);
-    await run("insert into meta (key, value) values (?, ?)", ["lessons", JSON.stringify(LESSONS.map((lesson) => lesson.slug))]);
-    await run("insert into documents (kind, id, payload) values (?, ?, ?)", ["benchmark", "SPY", JSON.stringify(pathFromReturns(spyReturns, 5800))]);
+    await run("insert or ignore into meta (key, value) values (?, ?)", ["edges", JSON.stringify(EDGES)]);
+    await run("insert or ignore into meta (key, value) values (?, ?)", ["exposure", JSON.stringify(EXPOSURE_NOTES)]);
+    await run("insert or ignore into meta (key, value) values (?, ?)", ["betas", JSON.stringify(betas)]);
+    await run("insert or ignore into meta (key, value) values (?, ?)", ["lessons", JSON.stringify(LESSONS.map((lesson) => lesson.slug))]);
+    await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", ["benchmark", "SPY", JSON.stringify(pathFromReturns(spyReturns, 5800))]);
 
     for (const company of COMPANIES) {
-      await run("insert into documents (kind, id, payload) values (?, ?, ?)", ["company", company.ticker, JSON.stringify(company)]);
+      await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", ["company", company.ticker, JSON.stringify(company)]);
       const series = candles[company.ticker];
       const price = series[series.length - 1].close;
       const prev = series[series.length - 2].close;
       const volume = series[series.length - 1].volume;
       const avg = series.slice(-20).reduce((sum, bar) => sum + bar.volume, 0) / 20;
-      await run("insert into quotes (ticker, price, prev_close, volume, avg_volume) values (?, ?, ?, ?, ?)", [
+      await run("insert or ignore into quotes (ticker, price, prev_close, volume, avg_volume) values (?, ?, ?, ?, ?)", [
         company.ticker,
         price,
         prev,
         volume,
         avg,
       ]);
-      await run("insert into documents (kind, id, payload) values (?, ?, ?)", ["candles", company.ticker, JSON.stringify(series)]);
-      await run("insert into documents (kind, id, payload) values (?, ?, ?)", [
+      await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", ["candles", company.ticker, JSON.stringify(series)]);
+      await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", [
         "beta",
         company.ticker,
         JSON.stringify(betas[company.ticker] ?? {}),
@@ -114,7 +117,7 @@ async function seed(): Promise<void> {
 
     for (const story of STORIES) {
       const publishedAt = new Date(now.getTime() - story.hoursAgo * 3600000).toISOString();
-      await run("insert into documents (kind, id, payload) values (?, ?, ?)", [
+      await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", [
         "story",
         story.id,
         JSON.stringify({ ...story, publishedAt, demo: true }),
@@ -124,7 +127,7 @@ async function seed(): Promise<void> {
     const password = hashPassword("demo");
     const zone = "America/New_York";
     await run(
-      `insert into users (
+      `insert or ignore into users (
         id, email, name, password_hash, timezone, regions, sectors, experience,
         use_practice, use_real, portfolio_view, alert_move, quiet_start, quiet_end,
         notify_push, notify_email, notify_in_app, onboarding_complete, theme, streak,
@@ -159,8 +162,8 @@ async function seed(): Promise<void> {
       ],
     );
 
-    await run("insert into portfolios (id, user_id, kind, cash) values (?, ?, ?, ?)", ["pf_practice", "user_demo", "practice", 1624]);
-    await run("insert into portfolios (id, user_id, kind, cash) values (?, ?, ?, ?)", ["pf_real", "user_demo", "real", 0]);
+    await run("insert or ignore into portfolios (id, user_id, kind, cash) values (?, ?, ?, ?)", ["pf_practice", "user_demo", "practice", 1624]);
+    await run("insert or ignore into portfolios (id, user_id, kind, cash) values (?, ?, ?, ?)", ["pf_real", "user_demo", "real", 0]);
     const practice = [
       ["DAL", 40, 55, 80],
       ["XOM", 22, 108, 70],
@@ -175,7 +178,7 @@ async function seed(): Promise<void> {
       ["CMG", 8, 62, 18],
     ] as const;
     for (const [ticker, shares, cost, ago] of practice) {
-      await run("insert into positions (id, portfolio_id, ticker, shares, avg_cost, opened_at) values (?, ?, ?, ?, ?, ?)", [
+      await run("insert or ignore into positions (id, portfolio_id, ticker, shares, avg_cost, opened_at) values (?, ?, ?, ?, ?, ?)", [
         `pos_p_${ticker}`,
         "pf_practice",
         ticker,
@@ -183,7 +186,7 @@ async function seed(): Promise<void> {
         cost,
         isoDaysAgo(ago, now).slice(0, 10),
       ]);
-      await run("insert into trades (id, portfolio_id, ticker, side, shares, price, at) values (?, ?, ?, ?, ?, ?, ?)", [
+      await run("insert or ignore into trades (id, portfolio_id, ticker, side, shares, price, at) values (?, ?, ?, ?, ?, ?, ?)", [
         `tr_${ticker}`,
         "pf_practice",
         ticker,
@@ -194,7 +197,7 @@ async function seed(): Promise<void> {
       ]);
     }
     for (const [ticker, shares, cost, ago] of real) {
-      await run("insert into positions (id, portfolio_id, ticker, shares, avg_cost, opened_at) values (?, ?, ?, ?, ?, ?)", [
+      await run("insert or ignore into positions (id, portfolio_id, ticker, shares, avg_cost, opened_at) values (?, ?, ?, ?, ?, ?)", [
         `pos_r_${ticker}`,
         "pf_real",
         ticker,
@@ -204,7 +207,7 @@ async function seed(): Promise<void> {
       ]);
     }
     for (const ticker of ["SPOT", "AMD", "KO", "TSLA", "WMT"]) {
-      await run("insert into watchlist (user_id, ticker) values (?, ?)", ["user_demo", ticker]);
+      await run("insert or ignore into watchlist (user_id, ticker) values (?, ?)", ["user_demo", ticker]);
     }
 
     const rules = [
@@ -215,7 +218,7 @@ async function seed(): Promise<void> {
       ["rule_nvda", "NVDA", "price_above", 160, null],
     ] as const;
     for (const [id, ticker, kind, threshold, forms] of rules) {
-      await run("insert into alert_rules (id, user_id, ticker, kind, threshold, forms, enabled) values (?, ?, ?, ?, ?, ?, 1)", [
+      await run("insert or ignore into alert_rules (id, user_id, ticker, kind, threshold, forms, enabled) values (?, ?, ?, ?, ?, ?, 1)", [
         id,
         "user_demo",
         ticker,
@@ -225,15 +228,15 @@ async function seed(): Promise<void> {
       ]);
     }
     await run(
-      "insert into notifications (id, user_id, ticker, title, body, read, created_at) values (?, ?, ?, ?, ?, ?, ?)",
+      "insert or ignore into notifications (id, user_id, ticker, title, body, read, created_at) values (?, ?, ?, ?, ?, ?, ?)",
       ["n1", "user_demo", "DAL", "Ticq · news may matter for DAL", "Oil producers cut supply. Jet fuel is a major cost, and this practice position is in the path.", 0, isoDaysAgo(0.2, now)],
     );
     await run(
-      "insert into notifications (id, user_id, ticker, title, body, read, created_at) values (?, ?, ?, ?, ?, ?, ?)",
+      "insert or ignore into notifications (id, user_id, ticker, title, body, read, created_at) values (?, ?, ?, ?, ?, ?, ?)",
       ["n2", "user_demo", "XOM", "Ticq · XOM moved with oil", "The sample energy story lines up with the Exxon practice holding.", 0, isoDaysAgo(0.3, now)],
     );
     await run(
-      "insert into notifications (id, user_id, ticker, title, body, read, created_at) values (?, ?, ?, ?, ?, ?, ?)",
+      "insert or ignore into notifications (id, user_id, ticker, title, body, read, created_at) values (?, ?, ?, ?, ?, ?, ?)",
       ["n3", "user_demo", "AAPL", "Ticq · new SEC filing · AAPL", "A sample 8-K landed for Apple, which is in your real holdings.", 1, isoDaysAgo(1.2, now)],
     );
 
@@ -253,7 +256,7 @@ async function seed(): Promise<void> {
     ] as const;
     for (const [id, ticker, direction, d1, w1, story, ago] of calls) {
       await run(
-        "insert into documents (kind, id, payload) values (?, ?, ?)",
+        "insert or ignore into documents (kind, id, payload) values (?, ?, ?)",
         ["prediction", id, JSON.stringify({ userId: "user_demo", ticker, direction, return1d: d1, return1w: w1, story, madeOn: isoDaysAgo(ago, now).slice(0, 10) })],
       );
     }
@@ -263,7 +266,7 @@ async function seed(): Promise<void> {
     const briefDate = parts.hour >= 7 ? localToday : shiftDate(localToday, -1);
     for (let i = 0; i < 7; i++) {
       const date = shiftDate(briefDate, -i);
-      await run("insert into documents (kind, id, payload) values (?, ?, ?)", [
+      await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", [
         "brief",
         `user_demo:${date}`,
         JSON.stringify({ userId: "user_demo", localDate: date, storyIds: STORIES.map((story) => story.id), demo: true }),
@@ -275,9 +278,9 @@ async function seed(): Promise<void> {
       real: { kind: "real", returnPct: 0.006, movers: [{ ticker: "NFLX", changePct: 0.028 }, { ticker: "NKE", changePct: -0.019 }, { ticker: "AAPL", changePct: 0.008 }] },
       events: [{ title: "CPI", when: "Wednesday" }, { title: "Jobless claims", when: "Thursday" }],
     });
-    await run("insert into documents (kind, id, payload) values (?, ?, ?)", ["recap", "user_demo:latest", JSON.stringify({ ...recap, demo: true })]);
+    await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", ["recap", "user_demo:latest", JSON.stringify({ ...recap, demo: true })]);
 
-    await run("insert into documents (kind, id, payload) values (?, ?, ?)", [
+    await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", [
       "club",
       "campus",
       JSON.stringify({
@@ -302,7 +305,7 @@ async function seed(): Promise<void> {
     ];
     for (const event of calendar) {
       const when = new Date(monday.getTime() + event.day * 86400000);
-      await run("insert into documents (kind, id, payload) values (?, ?, ?)", [
+      await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", [
         "calendar",
         event.id,
         JSON.stringify({ ...event, startsAt: when.toISOString(), demo: true }),
@@ -318,7 +321,7 @@ async function seed(): Promise<void> {
       { ticker: "SBUX", whenDays: -40, status: "miss", epsActual: "0.78", epsEstimate: "0.84", guidance: "Lowered", summary: "Starbucks missed and pointed to softer China traffic. US stores were steadier in the sample." },
     ];
     for (const row of earnings) {
-      await run("insert into documents (kind, id, payload) values (?, ?, ?)", [
+      await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", [
         "earnings",
         `${row.ticker}:${row.whenDays}`,
         JSON.stringify({ ...row, when: isoDaysAgo(-row.whenDays, now).slice(0, 10), demo: true }),
@@ -333,7 +336,7 @@ async function seed(): Promise<void> {
       { ticker: "NKE", cash: 0.37, exDays: -5, payDays: 4 },
     ];
     for (const row of dividends) {
-      await run("insert into documents (kind, id, payload) values (?, ?, ?)", [
+      await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", [
         "dividend",
         `${row.ticker}:${row.exDays}`,
         JSON.stringify({
@@ -354,7 +357,7 @@ async function seed(): Promise<void> {
       { ticker: "DAL", form: "8-K", title: "Traffic release", days: 3, summary: "A sample traffic update: loads firm, fuel called out as the swing factor." },
     ];
     for (const row of filings) {
-      await run("insert into documents (kind, id, payload) values (?, ?, ?)", [
+      await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", [
         "filing",
         `${row.ticker}:${row.form}:${row.days}`,
         JSON.stringify({ ...row, filedAt: isoDaysAgo(row.days, now), url: `https://www.sec.gov/edgar/search/#/q=${row.ticker}`, demo: true }),
@@ -385,7 +388,7 @@ async function seed(): Promise<void> {
       ["BTC", "Bitcoin", "Crypto", 97420, 0.012],
     ] as const;
     for (const [symbol, name, group, price, changePct] of markets) {
-      await run("insert into documents (kind, id, payload) values (?, ?, ?)", [
+      await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", [
         "market",
         symbol,
         JSON.stringify({ symbol, name, group, price, changePct, demo: true }),
@@ -405,9 +408,9 @@ async function seed(): Promise<void> {
       ["Materials", 0.003],
     ];
     for (const [name, changePct] of sectorMoves) {
-      await run("insert into documents (kind, id, payload) values (?, ?, ?)", ["sector", name, JSON.stringify({ name, changePct, demo: true })]);
+      await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", ["sector", name, JSON.stringify({ name, changePct, demo: true })]);
     }
-    await run("insert into meta (key, value) values (?, ?)", ["asof", now.toISOString()]);
+    await run("insert or ignore into meta (key, value) values (?, ?)", ["asof", now.toISOString()]);
   } catch (error) {
     console.error(error);
     throw error;

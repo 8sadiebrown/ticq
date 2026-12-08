@@ -10,6 +10,7 @@ import { hashPassword, verifyPassword } from "./passwords";
 import { applyTrade, parseHoldingsCsv, upsertHolding } from "./engine/portfolio";
 import { badgesFor, generateDailyQuiz, nextStreak, scoreQuiz } from "./engine/market";
 import { bootstrap } from "./seed";
+import { resolveTimeZone } from "./engine/time";
 import { currentUser } from "./auth";
 import type { BookState } from "./engine/types";
 import type { QuizStory } from "./engine/market";
@@ -80,7 +81,7 @@ export async function completeOnboarding(input: {
   await run(
     "update users set timezone = ?, experience = ?, regions = ?, sectors = ?, use_practice = ?, use_real = ?, portfolio_view = ?, onboarding_complete = 1 where id = ?",
     [
-      input.timezone || "America/New_York",
+      resolveTimeZone(input.timezone),
       input.experience || "new",
       JSON.stringify(input.regions),
       JSON.stringify(input.sectors),
@@ -115,7 +116,7 @@ export async function saveSettings(formData: FormData) {
      notify_push = ?, notify_email = ?, notify_in_app = ?, use_practice = ?, use_real = ?, portfolio_view = ?,
      regions = ?, sectors = ? where id = ?`,
     [
-      String(formData.get("timezone") || user.timezone),
+      resolveTimeZone(String(formData.get("timezone") || ""), resolveTimeZone(user.timezone)),
       String(formData.get("experience") || user.experience),
       String(formData.get("theme") || user.theme),
       Number(formData.get("alert_move") || 3) / 100,

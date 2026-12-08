@@ -8,6 +8,7 @@ import { splitGlossary } from "@/lib/engine/glossary";
 import { compoundGrowth } from "@/lib/engine/market";
 import { REGIONS, SECTORS } from "@/lib/catalog";
 import { STARTER_WATCHLIST } from "@/lib/engine/routes";
+import { COMMON_ZONES } from "@/lib/engine/time";
 import { svgLinePath } from "@/lib/chart-path";
 import { money, signedPct } from "@/lib/format";
 
@@ -325,7 +326,9 @@ export function OnboardingForm() {
       {step === 0 ? (
         <>
           <h2>Where should 7:00 mean?</h2>
-          <label className="field">Time zone<input value={timezone} onChange={(event) => setTimezone(event.target.value)} /></label>
+          <label className="field">Time zone<input list="tz-list" value={timezone} onChange={(event) => setTimezone(event.target.value)} /></label>
+          <datalist id="tz-list">{COMMON_ZONES.map((zone) => <option key={zone} value={zone} />)}</datalist>
+          <p className="muted">Pick from the list or type a city like New York. We match it to a real time zone.</p>
           <p className="muted">Experience only changes which lessons and starter names we suggest. It does not hide anything.</p>
           <div className="row">
             {[

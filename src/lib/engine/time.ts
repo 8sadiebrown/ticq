@@ -11,9 +11,96 @@ export type ZonedParts = {
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+const DEFAULT_ZONE = "America/New_York";
+
+const ZONE_ALIASES: Record<string, string> = {
+  et: "America/New_York",
+  est: "America/New_York",
+  edt: "America/New_York",
+  eastern: "America/New_York",
+  nyc: "America/New_York",
+  ct: "America/Chicago",
+  cst: "America/Chicago",
+  cdt: "America/Chicago",
+  central: "America/Chicago",
+  mt: "America/Denver",
+  mst: "America/Denver",
+  mdt: "America/Denver",
+  mountain: "America/Denver",
+  pt: "America/Los_Angeles",
+  pst: "America/Los_Angeles",
+  pdt: "America/Los_Angeles",
+  pacific: "America/Los_Angeles",
+  utc: "UTC",
+  gmt: "UTC",
+};
+
+export const COMMON_ZONES = [
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "America/Phoenix",
+  "America/Anchorage",
+  "Pacific/Honolulu",
+  "America/Toronto",
+  "America/Sao_Paulo",
+  "Europe/London",
+  "Europe/Paris",
+  "Asia/Dubai",
+  "Asia/Kolkata",
+  "Asia/Singapore",
+  "Asia/Tokyo",
+  "Australia/Sydney",
+  "UTC",
+];
+
+const validZones = new Map<string, string | null>();
+
+function canonicalZone(name: string): string | null {
+  const cached = validZones.get(name);
+  if (cached !== undefined) return cached;
+  let result: string | null = null;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: name });
+    result = name;
+  } catch {
+    result = null;
+  }
+  validZones.set(name, result);
+  return result;
+}
+
+/**
+ * Turn whatever a person typed ("New York", "est", "america/new_york") into a real IANA zone.
+ * Returns the fallback when nothing matches, so a bad value can never reach Intl.DateTimeFormat.
+ */
+export function resolveTimeZone(input: string | null | undefined, fallback: string = DEFAULT_ZONE): string {
+  const raw = (input ?? "").trim();
+  if (!raw) return fallback;
+  const key = raw.toLowerCase().replace(/[\s-]+/g, "_");
+  // Short names like "EST" are valid to Intl but point at fixed-offset zones, so map them first.
+  const alias = ZONE_ALIASES[key.replace(/_/g, "")] ?? ZONE_ALIASES[key];
+  if (alias) return alias;
+  const direct = canonicalZone(raw);
+  if (direct) return direct;
+  let names: string[] = [];
+  try {
+    names = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
+  } catch {
+    names = [];
+  }
+  const exact = names.find((name) => name.toLowerCase() === key);
+  if (exact) return canonicalZone(exact) ?? fallback;
+  const byCity = names.filter((name) => name.toLowerCase().split("/").pop() === key);
+  const pick = byCity.find((name) => name.startsWith("America/")) ?? byCity[0];
+  if (pick) return canonicalZone(pick) ?? fallback;
+  return fallback;
+}
+
 export function zonedParts(date: Date, timeZone: string): ZonedParts {
   const dtf = new Intl.DateTimeFormat("en-US", {
-    timeZone,
+    timeZone: resolveTimeZone(timeZone),
     hourCycle: "h23",
     weekday: "short",
     year: "numeric",

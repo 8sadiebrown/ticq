@@ -4,6 +4,7 @@ import { GLOSSARY } from "@/lib/engine/glossary";
 import { brokerageOptions } from "@/lib/engine/providers";
 import Link from "next/link";
 import { pageWorld } from "@/lib/page-world";
+import { COMMON_ZONES, resolveTimeZone } from "@/lib/engine/time";
 
 export const metadata = { title: "Settings" };
 
@@ -19,7 +20,8 @@ async function Body() {
       <p className="kicker">Settings</p>
       <h1>Your Ticq</h1>
       <form className="panel grid" action={saveSettings}>
-        <label className="field">Time zone<input name="timezone" defaultValue={world.user.timezone} /></label>
+        <label className="field">Time zone<input name="timezone" list="tz-list" defaultValue={resolveTimeZone(world.user.timezone)} /></label>
+        <datalist id="tz-list">{COMMON_ZONES.map((zone) => <option key={zone} value={zone} />)}</datalist>
         <label className="field">Experience, for suggestions only
           <select name="experience" defaultValue={world.user.experience}>
             <option value="new">New to this</option>

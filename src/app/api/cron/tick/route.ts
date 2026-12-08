@@ -20,6 +20,7 @@ export async function GET(request: Request) {
   const now = new Date();
   const delivered: string[] = [];
   for (const user of users) {
+    try {
     if (isMorningBriefDue(now, user.timezone)) {
       const date = localDateKeyInZone(now, user.timezone);
       const id = `${user.id}:${date}`;
@@ -88,6 +89,10 @@ export async function GET(request: Request) {
         alert.body,
         now.toISOString(),
       ]);
+    }
+    } catch (error) {
+      // One bad user row must not stop the tick for everyone else.
+      console.error(`tick failed for user ${user.id}`, error);
     }
   }
   return Response.json({ ok: true, delivered });
