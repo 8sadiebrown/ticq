@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { after } from "next/server";
+import { ensureSummaries, readSummaries } from "@/lib/summaries/store";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -45,7 +47,10 @@ async function Body({ params }: { params: Promise<{ ticker: string }> }) {
   const chains = world.impact.chains.filter((chain) => chain.ticker === ticker).sort((a, b) => Math.abs(b.estimatedDollar) - Math.abs(a.estimatedDollar));
   const holding = world.holdings.find((row) => row.ticker === ticker);
   const feedNews = world.stories.filter((story) => story.tickers.includes(ticker) || story.direct.some((item) => item.ticker === ticker));
-  const liveNews = newsToStories((liveCompany?.news ?? []).slice(0, 8)).filter((story) => !feedNews.some((item) => item.id === story.id));
+  const rawNews = (liveCompany?.news ?? []).slice(0, 8);
+  const liveNews = newsToStories(rawNews, await readSummaries(rawNews.map((item) => item.id))).filter((story) => !feedNews.some((item) => item.id === story.id));
+  // Missing summaries are fetched after the page is sent, never while it renders.
+  after(() => ensureSummaries(liveNews.filter((story) => !story.summary).map((story) => ({ ...story, summary: rawNews.find((item) => item.id === story.id)?.summary ?? "" })), { budget: 4, deadlineMs: 20_000 }).catch(() => undefined));
   const filings = [
     ...(liveCompany?.filings ?? []),
     ...world.filings.filter((filing) => filing.ticker === ticker),

@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { after } from "next/server";
+import { ensureSummaries } from "@/lib/summaries/store";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { byline, cleanCopy, isGenericLine, realUrl, sameText } from "@/lib/copy";
@@ -39,6 +41,11 @@ async function Read({ params, searchParams }: Props) {
   }
 
   const inFeed = world.stories.some((item) => item.id === story.id);
+  if (story.live && !cleanCopy(story.summary)) {
+    // First read of a story without a summary: fetch it after this page is sent, so the next view has it.
+    const target = { id: story.id, url: story.url, headline: story.headline, source: story.source, summary: "" };
+    after(() => ensureSummaries([target], { budget: 1, deadlineMs: 20_000 }).catch(() => undefined));
+  }
   const chains = (inFeed ? world.impact.chains.filter((chain) => chain.storyId === story.id) : world.chainsFor([story]))
     .sort((a, b) => Math.abs(b.estimatedDollar) - Math.abs(a.estimatedDollar));
   const summary = cleanCopy(story.summary);
@@ -83,16 +90,16 @@ async function Read({ params, searchParams }: Props) {
         </section>
       ) : null}
 
-      {named.length ? (
-        <section aria-label="Companies in this story" className="chips">
-          {named.map((item) => <Link key={item} className="tchip" href={`/watchlist/${item}`}>{item}</Link>)}
-        </section>
-      ) : null}
-
       {url ? (
         <a className="btn wide" href={url} target="_blank" rel="noopener noreferrer">
           Read full article <ExternalLink size={16} aria-hidden="true" />
         </a>
+      ) : null}
+
+      {named.length ? (
+        <section aria-label="Companies in this story" className="chips">
+          {named.map((item) => <Link key={item} className="tchip" href={`/watchlist/${item}`}>{item}</Link>)}
+        </section>
       ) : null}
 
       {howLines.length ? (

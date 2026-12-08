@@ -1,6 +1,7 @@
 import { COMPANIES, type StoryDoc } from "../catalog";
 import { isBusinessStory, linkHeadline, storyExplainer, type NewsLink } from "../engine/explain";
 import { sameText, stripSourceSuffix } from "../copy";
+import { trimSummary, weakSummary } from "../summaries/extract";
 import { normalizeHeadline } from "../engine/stories";
 import { signalsFromText, type LiveEarning, type LiveNews } from "./map";
 
@@ -64,11 +65,26 @@ export function displaySummary(headline: string, summary: string): string {
   return summary.trim();
 }
 
-export function newsToStories(items: LiveNews[]): (StoryDoc & { publishedAt: string; live: true; links: NewsLink[] })[] {
+/**
+ * The summary a story shows: the feed's own when it is a real one (trimmed to a few sentences), otherwise the
+ * summary Ticq extracted from the article (cached by story id), otherwise "". Never a headline restated.
+ */
+export function storySummary(item: Pick<LiveNews, "id" | "headline" | "summary" | "source">, extracted: Record<string, string> = {}): string {
+  const headline = stripSourceSuffix(item.headline, item.source);
+  if (!weakSummary(headline, item.summary, item.source)) {
+    const feed = displaySummary(headline, item.summary);
+    return trimSummary(headline, feed) || feed;
+  }
+  return extracted[item.id] ?? "";
+}
+
+export function newsToStories(items: LiveNews[], extracted: Record<string, string> = {}): (StoryDoc & { publishedAt: string; live: true; links: NewsLink[] })[] {
   return items.map((item) => {
     const headline = stripSourceSuffix(item.headline, item.source);
-    const summary = displaySummary(headline, item.summary);
-    const text = `${headline}. ${summary}`;
+    const summary = storySummary(item, extracted);
+    // Impact links come from the headline and the feed's own summary only, so a fetched article summary
+    // (which often mentions China, oil, rates in passing) does not attach unrelated holdings.
+    const text = `${headline}. ${displaySummary(headline, item.summary)}`;
     const links = linkHeadline(text, COMPANIES, { source: item.source, category: item.category });
     const named = links.filter((link) => link.kind === "direct").map((link) => link.ticker);
     // A crime or sports headline that happens to mention China or oil is not a market story; give it no impact path.
@@ -78,8 +94,8 @@ export function newsToStories(items: LiveNews[]): (StoryDoc & { publishedAt: str
       id: item.id,
       headline,
       summary,
-      // Ticq's own line: the publisher's summary when there is one, otherwise a specific cause-and-effect sentence.
-      takeaway: summary || (business ? storyExplainer(text, links, { category: item.category, source: item.source }) : ""),
+      // Ticq's own "why it matters" line; the facts live in `summary`.
+      takeaway: business ? storyExplainer(text, links, { category: item.category, source: item.source }) : "",
       meansForYou: "",
       detail: "",
       source: item.source,

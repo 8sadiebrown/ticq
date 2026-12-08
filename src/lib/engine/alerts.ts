@@ -36,6 +36,8 @@ export type ImpactHit = {
   magnitude: number;
   direction: "positive" | "negative" | "mixed";
   summary: string;
+  /** The story behind the alert, so the alert can open it. */
+  storyId?: string;
 };
 
 export type Channels = { inApp: boolean; push: boolean; email: boolean };
@@ -48,6 +50,7 @@ export type FiredAlert = {
   body: string;
   channels: ("in_app" | "push" | "email")[];
   deferred: boolean;
+  storyId?: string;
 };
 
 const EVENT_KIND: Record<string, AlertKind> = {
@@ -80,7 +83,7 @@ export function evaluateAlerts(input: {
   const quiet = isQuietHours(input.now, input.timeZone, input.quietStart, input.quietEnd);
   const out: FiredAlert[] = [];
 
-  const push = (rule: AlertRule, ticker: string, key: string, title: string, body: string) => {
+  const push = (rule: AlertRule, ticker: string, key: string, title: string, body: string, storyId?: string) => {
     if (fired.has(key)) return;
     if (!scope.has(ticker)) return;
     fired.add(key);
@@ -97,6 +100,7 @@ export function evaluateAlerts(input: {
       body,
       channels,
       deferred: quiet,
+      ...(storyId ? { storyId } : {}),
     });
   };
 
@@ -133,7 +137,7 @@ export function evaluateAlerts(input: {
         for (const hit of input.impacts) {
           if (hit.ticker !== ticker) continue;
           if (hit.confidence < 0.7 || hit.magnitude < 60) continue;
-          push(rule, ticker, `${rule.id}:${hit.ticker}:impact`, `Ticq · news may matter for ${hit.ticker}`, hit.summary);
+          push(rule, ticker, `${rule.id}:${hit.ticker}:impact`, `Ticq · news may matter for ${hit.ticker}`, hit.summary, hit.storyId);
         }
       }
     }

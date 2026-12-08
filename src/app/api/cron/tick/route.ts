@@ -6,6 +6,7 @@ import { bootstrap } from "@/lib/seed";
 import { loadWorld } from "@/lib/world";
 import type { UserRecord } from "@/lib/auth";
 import { runBriefAudioTick } from "@/lib/tts/brief-audio";
+import { runSummaryTick } from "@/lib/summaries/store";
 
 // Making the daily audio waits on ElevenLabs, so give the tick room.
 export const maxDuration = 60;
@@ -76,6 +77,7 @@ export async function GET(request: Request) {
         magnitude: chain.magnitude,
         direction: chain.direction,
         summary: chain.takeaway,
+        storyId: chain.storyId,
       })),
       alreadyFired: world.notifications.map((item) => item.id),
       now,
@@ -93,11 +95,25 @@ export async function GET(request: Request) {
         alert.body,
         now.toISOString(),
       ]);
+      if (alert.storyId) {
+        // Lets the alert open its story (and show the story's summary) without changing the notifications table.
+        await run("insert into documents (kind, id, payload) values ('alert_story', ?, ?) on conflict(kind, id) do nothing", [
+          `${user.id}:${alert.key}`,
+          JSON.stringify({ storyId: alert.storyId }),
+        ]);
+      }
     }
     } catch (error) {
       // One bad user row must not stop the tick for everyone else.
       console.error(`tick failed for user ${user.id}`, error);
     }
+  }
+  // Article summaries for headlines that arrived without one (bounded; never throws).
+  let summaries = { checked: 0, fetched: 0, found: 0 };
+  try {
+    summaries = await runSummaryTick({ budget: 10, deadlineMs: 15_000 });
+  } catch (error) {
+    console.error("summary tick failed", error);
   }
   // One shared MP3 for the day's brief. Does nothing unless TTS_ENABLED=true and it is the morning window.
   let audio: { status: string } = { status: "off" };
@@ -107,5 +123,5 @@ export async function GET(request: Request) {
     console.error("brief audio tick failed", error);
     audio = { status: "error" };
   }
-  return Response.json({ ok: true, delivered, audio: audio.status });
+  return Response.json({ ok: true, delivered, audio: audio.status, summaries });
 }

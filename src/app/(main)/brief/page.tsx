@@ -1,5 +1,9 @@
 import { io } from "next/cache";
 import { Suspense } from "react";
+import { after } from "next/server";
+import { rankForBrief } from "@/lib/summaries/rank";
+import { ensureSummaries } from "@/lib/summaries/store";
+import { firstSentences } from "@/lib/summaries/extract";
 import Link from "next/link";
 import { PlayButton, SilentModeHint } from "@/components/client";
 import { signedDollars, StoryCard } from "@/components/story";
@@ -57,7 +61,7 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
   const scripts = buildBriefScripts({
     dateLabel,
     firstName: first,
-    stories: stories.map((story) => ({ headline: story.headline, takeaway: story.takeaway })),
+    stories: stories.map((story) => ({ headline: story.headline, takeaway: firstSentences(story.summary, 1) || story.takeaway })),
     portfolioLine: world.today.takeaway,
   });
   // When the morning job has made today's shared MP3, "Play brief" plays that recording instead of the phone's voice.
@@ -65,7 +69,7 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
   const minutes = Math.max(2, Math.round(wordCount(recording?.script ?? scripts.full) / 150));
   const spokenTracks = [
     { id: "intro", title: "Your 7am Brief", text: `${hello} ${first}. This is your Ticq 7am Brief for ${dateLabel}.` },
-    ...stories.map((story) => ({ id: story.id, title: story.headline, text: `${story.headline}. ${story.takeaway} ${story.meansForYou}` })),
+    ...stories.map((story) => ({ id: story.id, title: story.headline, text: `${story.headline}. ${firstSentences(story.summary, 2) || story.takeaway} ${story.meansForYou}` })),
     { id: "book", title: "Your portfolio today", text: `${world.today.takeaway} ${world.today.meansForYou}` },
     { id: "outro", title: "Close", text: "That is your 7am Brief. Ticq is educational. It is not investment advice." },
   ];
@@ -75,8 +79,9 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
   // What you see: stories that reach your holdings first (biggest dollar effect), then the rest by importance.
   const reach = new Map<string, number>();
   for (const chain of world.impact.chains) reach.set(chain.storyId, (reach.get(chain.storyId) ?? 0) + Math.abs(chain.estimatedDollar));
-  const ranked = [...stories].sort((a, b) => (reach.get(b.id) ?? 0) - (reach.get(a.id) ?? 0) || b.impactScore - a.impactScore);
-  const shown = ranked.slice(0, SHOWN);
+  const shown = rankForBrief(stories, reach, SHOWN);
+  // Live stories still missing a summary get one fetched after this page is sent (cached for everyone).
+  after(() => ensureSummaries(shown.filter((story) => story.live && !story.summary), { budget: 6, deadlineMs: 25_000 }).catch(() => undefined));
   const top = shown.slice(0, 3);
   const groups = new Map<string, typeof stories>();
   for (const story of shown.slice(3)) {

@@ -74,11 +74,13 @@ export function StoryCard({ story, chains = [], href }: { story: StoryCardData; 
 /** A compact one-line story row for lists inside a panel (company news, past briefs). */
 export function StoryRow({ story, href }: { story: StoryCardData; href: string }) {
   const meta = byline(story.source, publishedIso(story));
+  const summary = cleanCopy(story.summary);
   return (
     <Link className="list-row link-row" href={href}>
       <span style={{ minWidth: 0 }}>
         <span className="row-title clamp-2">{story.headline}</span>
-        {meta ? <span className="s-meta">{meta}</span> : null}
+        {summary ? <span className="row-sub clamp-2">{summary}</span> : null}
+        {meta ? <span className="s-meta" style={{ marginTop: 4 }}>{meta}</span> : null}
       </span>
       <span className="chev" aria-hidden="true">›</span>
     </Link>

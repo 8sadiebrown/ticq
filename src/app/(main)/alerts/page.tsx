@@ -5,6 +5,7 @@ import { RuleSwitch, SaveForm } from "@/components/controls";
 import { ruleLabel } from "@/lib/engine/alerts";
 import { ago, cleanCopy } from "@/lib/copy";
 import { pageWorld } from "@/lib/page-world";
+import { all } from "@/lib/db";
 
 export const metadata = { title: "Alerts" };
 
@@ -22,6 +23,16 @@ async function Body() {
   const pushReady = Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
   const emailReady = Boolean(process.env.RESEND_API_KEY);
   const unread = world.notifications.filter((item) => !item.read).length;
+  const recent = world.notifications.slice(0, 30);
+  // News alerts remember their story; such an alert opens the story and shows what happened.
+  const links = recent.length
+    ? await all<{ id: string; payload: string }>(
+        `select id, payload from documents where kind = 'alert_story' and id in (${recent.map(() => "?").join(",")})`,
+        recent.map((item) => `${world.user.id}:${item.id}`),
+      ).catch(() => [])
+    : [];
+  const storyFor = new Map(links.map((row) => [row.id.slice(world.user.id.length + 1), (JSON.parse(row.payload) as { storyId: string }).storyId]));
+  const chainStory = (body: string) => world.impact.chains.find((chain) => cleanCopy(chain.takeaway) === cleanCopy(body))?.storyId;
   return (
     <div className="grid page">
       <header className="page-head section-head">
@@ -30,8 +41,11 @@ async function Body() {
       </header>
       {world.notifications.length ? (
         <div className="list">
-          {world.notifications.slice(0, 30).map((item) => {
-            const body = cleanCopy(item.body);
+          {recent.map((item) => {
+            const storyId = storyFor.get(item.id) ?? chainStory(item.body);
+            const story = storyId ? world.stories.find((row) => row.id === storyId) : undefined;
+            const facts = cleanCopy(story?.summary);
+            const body = facts ? `${story!.headline}. ${facts}` : cleanCopy(item.body);
             const when = ago(item.created_at);
             const inner = (
               <>
@@ -40,9 +54,12 @@ async function Body() {
                   {body ? <span className="row-sub clamp-2">{body}</span> : null}
                   {when ? <span className="s-meta" style={{ marginTop: 4 }}>{when} ago</span> : null}
                 </span>
-                {item.ticker ? <span className="chev" aria-hidden="true">›</span> : null}
+                {item.ticker || storyId ? <span className="chev" aria-hidden="true">›</span> : null}
               </>
             );
+            if (storyId) {
+              return <Link key={item.id} href={`/story/${encodeURIComponent(storyId)}`} className="list-row link-row">{inner}</Link>;
+            }
             return item.ticker ? (
               <Link key={item.id} href={`/watchlist/${item.ticker}`} className="list-row link-row">{inner}</Link>
             ) : (
