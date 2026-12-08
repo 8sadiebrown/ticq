@@ -1,5 +1,6 @@
 "use server";
 
+import { normalizeTheme } from "./theme";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
@@ -138,11 +139,18 @@ export async function completeOnboarding(input: {
   redirect("/brief");
 }
 
+/** Reads a number from a form, falling back when it is blank or not a number and keeping it in range. */
+function clampNumber(value: FormDataEntryValue | null, min: number, max: number, fallback: number): number {
+  const parsed = value === null || value === "" ? Number.NaN : Number(value);
+  return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+}
+
 export async function saveSettings(formData: FormData) {
   const user = await currentUser();
   if (!user) redirect("/login");
   const practice = formData.get("practice") === "on";
   const real = formData.get("real") === "on";
+  const move = clampNumber(formData.get("alert_move"), 0.5, 20, 3) / 100;
   await run(
     `update users set timezone = ?, experience = ?, theme = ?, alert_move = ?, quiet_start = ?, quiet_end = ?,
      notify_push = ?, notify_email = ?, notify_in_app = ?, use_practice = ?, use_real = ?, portfolio_view = ?,
@@ -150,10 +158,10 @@ export async function saveSettings(formData: FormData) {
     [
       resolveTimeZone(String(formData.get("timezone") || ""), resolveTimeZone(user.timezone)),
       String(formData.get("experience") || user.experience),
-      String(formData.get("theme") || user.theme),
-      Number(formData.get("alert_move") || 3) / 100,
-      Number(formData.get("quiet_start") || 22),
-      Number(formData.get("quiet_end") || 7),
+      normalizeTheme(String(formData.get("theme") || user.theme)),
+      move,
+      Math.round(clampNumber(formData.get("quiet_start"), 0, 23, 22)),
+      Math.round(clampNumber(formData.get("quiet_end"), 0, 23, 7)),
       formData.get("notify_push") === "on" ? 1 : 0,
       formData.get("notify_email") === "on" ? 1 : 0,
       formData.get("notify_in_app") === "on" ? 1 : 0,
@@ -165,7 +173,6 @@ export async function saveSettings(formData: FormData) {
       user.id,
     ],
   );
-  const move = Number(formData.get("alert_move") || 3) / 100;
   await ensureDefaultRules(user.id, move);
   await run("update alert_rules set threshold = ? where user_id = ? and kind = 'pct_move' and ticker = '*'", [move, user.id]);
   if (practice && !(await get("select id from portfolios where user_id = ? and kind = 'practice'", [user.id]))) {

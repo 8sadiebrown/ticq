@@ -32,7 +32,7 @@ async function Body() {
         <input type="hidden" name="sectors" value={JSON.parse(world.user.sectors).join(", ")} />
         {world.user.use_practice ? <input type="hidden" name="practice" value="on" /> : null}
         {world.user.use_real ? <input type="hidden" name="real" value="on" /> : null}
-        <label className="field">Move threshold %<input name="alert_move" type="number" step="0.5" defaultValue={Math.round(world.user.alert_move * 10000) / 100} /></label>
+        <label className="field">Move threshold %<input name="alert_move" type="number" inputMode="decimal" min={0.5} max={20} step={0.5} defaultValue={Math.round(world.user.alert_move * 10000) / 100} /></label>
         <label className="field">Quiet from (hour)<input name="quiet_start" type="number" min={0} max={23} defaultValue={world.user.quiet_start} /></label>
         <label className="field">Quiet until (hour)<input name="quiet_end" type="number" min={0} max={23} defaultValue={world.user.quiet_end} /></label>
         <label className="row toggle-row"><input type="checkbox" name="notify_in_app" defaultChecked={Boolean(world.user.notify_in_app)} /> In the app</label>
