@@ -63,6 +63,15 @@ describe("bullet checks", () => {
     const { kept } = checkBullets("mdna", source, ["Net sales grew 12% to $716,924 million, with AWS sales up 20% for the year."]);
     expect(kept).toHaveLength(1);
   });
+  it("does not call different figures with similar wording duplicates, and allows ordinary uses of sell and hold", () => {
+    const text = "Net sales were $716,924 million in 2025. Operating income was $79,975 million in 2025. Developers sell apps and customers hold devices. Year ended December 31, 2025.";
+    const out = checkBullets("mdna", text, [
+      "Amazon reported net sales of $716,924 million for the year ended December 31, 2025, up from the year before.",
+      "Amazon reported operating income of $79,975 million for the year ended December 31, 2025, up from the year before.",
+      "Developers may stop wanting to sell apps, and customers who hold older devices might not upgrade as quickly as before.",
+    ]);
+    expect(out.kept).toHaveLength(3);
+  });
   it("accepts a table figure restated in billions or millions, but not an invented one", () => {
     const table = "Net sales 637,959 716,924. Net sales increased 12% in 2025. Settlement of $1,805,000.";
     expect(checkBullets("mdna", table, ["Net sales rose 12% to $716.9 billion in 2025 from $638.0 billion the year before."]).kept).toHaveLength(1);

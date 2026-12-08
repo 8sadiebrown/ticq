@@ -6,7 +6,7 @@ import { SECTION_TITLE, type SectionId } from "./sec";
  * the per-section prompts, and the bullet quality filters (fragments, boilerplate, duplicates, ungrounded numbers).
  */
 
-export const SUMMARY_VERSION = 4;
+export const SUMMARY_VERSION = 5;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Sampling
@@ -191,7 +191,7 @@ export function buildPrompt(args: { company: string; form: string; filed: string
 // ---------------------------------------------------------------------------------------------------------------
 // Checks
 
-const ADVICE = /\b(buy|sell|hold|invest in|should (?:you )?(?:buy|sell|invest)|recommend|undervalued|overvalued|good investment|bad investment|price target)\b/i;
+const ADVICE = /\b(?:should (?:you )?(?:buy|sell|hold|invest)|(?:buy|sell|hold) (?:the |this |its )?(?:stock|shares)|invest in (?:the |this )?(?:stock|company|shares)|we recommend|undervalued|overvalued|good investment|bad investment|price target|buy rating)\b/i;
 
 /** Sentences that describe every company, not this one. Allowed only when they carry a concrete figure. */
 const GENERIC_BULLET = [
@@ -212,12 +212,17 @@ function words(text: string): string[] {
 }
 
 function similar(a: string, b: string): boolean {
+  // Two bullets that carry different figures are different facts, however alike their wording.
+  const figures = (text: string) => numbersOf(text).filter((n) => n.includes(".") || (Number(n) >= 100 && !(Number(n) >= 1990 && Number(n) <= 2100)));
+  const numbersA = new Set(figures(a));
+  const numbersB = figures(b);
+  if (numbersA.size && numbersB.length && !numbersB.some((n) => numbersA.has(n))) return false;
   const left = new Set(words(a));
   const right = new Set(words(b));
   if (!left.size || !right.size) return false;
   let shared = 0;
   for (const word of left) if (right.has(word)) shared++;
-  return shared / Math.min(left.size, right.size) > 0.65;
+  return shared / Math.min(left.size, right.size) > 0.7;
 }
 
 function numbersOf(text: string): string[] {
