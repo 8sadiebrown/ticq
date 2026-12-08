@@ -96,6 +96,12 @@ async function callGemini(prompt: string, startModel: string, timeoutMs: number)
         model = FALLBACK_GEMINI_MODEL;
         continue;
       }
+      // An overloaded model (503) is retried once on the lighter fallback model before giving up.
+      if ((response.status === 503 || response.status === 500) && model !== FALLBACK_GEMINI_MODEL && tries === 0) {
+        console.error(`filing summary: ${model} answered ${response.status}, trying ${FALLBACK_GEMINI_MODEL}`);
+        model = FALLBACK_GEMINI_MODEL;
+        continue;
+      }
       if (!response.ok) {
         console.error(`filing summary: Gemini answered ${response.status}`);
         return { ok: false, reason: `status ${response.status}`, status: response.status };
