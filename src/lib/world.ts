@@ -2,7 +2,7 @@ import { io } from "next/cache";
 import { COMPANIES, type Company, type StoryDoc } from "./catalog";
 import { all, get } from "./db";
 import type { UserRecord } from "./auth";
-import { analyzeImpact, evaluatePredictions, portfolioToday, type Betas, type Edge } from "./engine/impact";
+import { analyzeImpact, evaluatePredictions, portfolioToday, type Betas, type Edge, type StorySignal } from "./engine/impact";
 import {
   allocation,
   buildInsights,
@@ -221,6 +221,16 @@ export async function loadWorld(user: UserRecord, book?: string | null) {
     watch: watchRows.map((row) => row.ticker),
     advice: NOT_ADVICE,
     betas,
+    /** Impact chains for stories outside today's feed (a past brief), against today's holdings. */
+    chainsFor: (extra: StorySignal[]) =>
+      analyzeImpact({
+        stories: extra,
+        positions,
+        edges,
+        betas,
+        quotes: Object.fromEntries(Object.entries(quotes).map(([ticker, row]) => [ticker, { price: row.price }])),
+        exposureNotes,
+      }).chains,
   };
 }
 

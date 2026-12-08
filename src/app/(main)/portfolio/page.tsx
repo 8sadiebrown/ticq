@@ -1,17 +1,23 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Disclosure, ViewSwitch } from "@/components/client";
-import { Why } from "@/components/why";
+import { ViewSwitch } from "@/components/client";
+import { holdingChips, signedDollars } from "@/components/story";
 import { importHoldings, trade } from "@/lib/actions";
 import { COMPANIES } from "@/lib/catalog";
-import { attributeDay, explainTickerMove } from "@/lib/engine/explain";
+import { cleanCopy } from "@/lib/copy";
+import { explainTickerMove } from "@/lib/engine/explain";
 import { money, signedPct } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
 
 export const metadata = { title: "Portfolio" };
 
 export default function Page({ searchParams }: { searchParams: Promise<{ book?: string; error?: string }> }) {
-  return <Suspense fallback={<p className="muted">Loading portfolio…</p>}><Body searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<div className="grid"><div className="skeleton h" /><div className="skeleton block" /></div>}><Body searchParams={searchParams} /></Suspense>;
+}
+
+function alertTitle(title: string) {
+  const out = title.replace(/^Ticq\s*·\s*/i, "");
+  return out.charAt(0).toUpperCase() + out.slice(1);
 }
 
 async function Body({ searchParams }: { searchParams: Promise<{ book?: string; error?: string }> }) {
@@ -19,41 +25,43 @@ async function Body({ searchParams }: { searchParams: Promise<{ book?: string; e
   const world = await pageWorld(query.book);
   const alerts = world.notifications.filter((item) => !query.book || query.book === "combined" || world.holdings.some((holding) => holding.ticker === item.ticker));
   const storyNotes = world.stories.map((story) => ({ headline: story.headline, takeaway: story.takeaway, detail: story.detail, direct: story.direct }));
-  const attribution = attributeDay(world.holdings, storyNotes, COMPANIES);
   const marketChange = world.markets.find((item) => item.symbol === "SPX")?.changePct;
+  const day = world.holdings.reduce((sum, holding) => sum + holding.day, 0);
+  const dayPct = world.equity - day > 0 ? day / (world.equity - day) : 0;
+  const practiceOn = (world.view === "practice" || (!world.user.use_real && world.user.use_practice)) && Boolean(world.user.use_practice);
+  const realOn = Boolean(world.user.use_real) && world.view !== "practice";
+  // One row per story that reaches this book, biggest dollar effect first.
+  const byStory = new Map<string, typeof world.impact.chains>();
+  for (const chain of world.impact.chains) byStory.set(chain.storyId, [...(byStory.get(chain.storyId) ?? []), chain]);
+  const topStories = [...byStory.entries()]
+    .map(([id, chains]) => ({ id, chains, weight: chains.reduce((sum, chain) => sum + Math.abs(chain.estimatedDollar), 0) }))
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, 3);
   return (
-    <div className="grid">
-      <header>
-        <p className="kicker">Portfolio</p>
-        <h1>{world.label}</h1>
-        <p className="muted">Practice only, real holdings only, or both. The brief, impact engine, alerts, insights, earnings, dividends, and the Sunday recap read this same book.</p>
-        {world.both ? <ViewSwitch view={world.view} /> : null}
-        {!world.both ? <p className="faint">Turn on the other book in Settings whenever you want it.</p> : null}
+    <div className="grid page">
+      <header className="page-head">
+        <p className="kicker">Portfolio · {world.label}</p>
+        <p className="big num">{money(world.equity, 0)}</p>
+        <p className={`num ${day >= 0 ? "up" : "down"}`} style={{ margin: 0, fontWeight: 650 }}>{signedDollars(day)} ({signedPct(dayPct)}) today</p>
+        {world.both ? <div style={{ marginTop: 12 }}><ViewSwitch view={world.view} /></div> : null}
         {query.error ? <p className="down">{query.error}</p> : null}
       </header>
-      <section className="grid cards">
-        <article className="card"><p className="faint">Market value plus cash</p><p className="num" style={{ fontSize: 28 }}>{money(world.equity, 0)}</p></article>
-        <article className="card"><p className="faint">Cash in this view</p><p className="num" style={{ fontSize: 28 }}>{money(world.cash.total, 0)}</p></article>
-        <article className="card"><p className="faint">Sample period return</p><p className="num" style={{ fontSize: 28 }}>{signedPct(world.portReturn)}</p><p className="faint">Benchmark {signedPct(world.benchReturn)}</p></article>
+
+      <section className="stat-grid">
+        <div className="stat"><span className="faint small">Cash</span><strong className="num">{money(world.cash.total, 0)}</strong></div>
+        <div className="stat">
+          <span className="faint small">Return vs S&amp;P</span>
+          <strong className={`num ${world.portReturn >= world.benchReturn ? "up" : "down"}`}>{signedPct(world.portReturn)}</strong>
+          <span className="faint small">S&amp;P {signedPct(world.benchReturn)}</span>
+        </div>
       </section>
-      <section className="panel">
-        <h2>Holdings</h2>
-        <Why line={attribution.line} detail={attribution.detail} meansForYou={attribution.meansForYou} />
-        {world.sources.quotes === "live" ? <p className="faint">Share prices are live from Finnhub. The period return above still uses sample history.</p> : null}
-        <div className="holdings-cards">
-          {world.holdings.map((holding) => (
-            <article key={holding.ticker} className="holding-card">
-              <div className="row" style={{ justifyContent: "space-between" }}>
-                <Link href={`/watchlist/${holding.ticker}`}><strong className="ticker">{holding.ticker}</strong> {holding.name}</Link>
-                <span className="num">{money(holding.price, 2)}</span>
-              </div>
-              <div className="stats">
-                <div><span className="faint">Shares</span><div className="num">{holding.shares}</div></div>
-                <div><span className="faint">Day</span><div className={holding.day >= 0 ? "up num" : "down num"}>{money(holding.day, 0)}</div></div>
-                <div><span className="faint">Total</span><div className={holding.total >= 0 ? "up num" : "down num"}>{money(holding.total, 0)}</div></div>
-              </div>
-              <p className="faint" style={{ margin: 0 }}>{holding.books.join(" + ")}</p>
-              <Why {...explainTickerMove({
+
+      <section className="grid" aria-labelledby="holdings">
+        <h2 id="holdings">Holdings</h2>
+        {world.holdings.length ? (
+          <div className="list">
+            {world.holdings.map((holding) => {
+              const why = cleanCopy(explainTickerMove({
                 ticker: holding.ticker,
                 name: holding.name,
                 changePct: holding.changePct,
@@ -64,32 +72,74 @@ async function Body({ searchParams }: { searchParams: Promise<{ book?: string; e
                 sectorChange: world.sectors.find((sector) => sector.name === holding.sector)?.changePct,
                 marketChange,
                 earningsSoon: world.earnings.some((event) => event.ticker === holding.ticker && event.status === "upcoming"),
-              })} />
-            </article>
-          ))}
-        </div>
-        <table className="holdings-table">
-          <thead><tr><th>Name</th><th>Book</th><th>Shares</th><th>Price</th><th>Day</th><th>Total</th></tr></thead>
-          <tbody>
-            {world.holdings.map((holding) => (
-              <tr key={holding.ticker}>
-                <td><Link href={`/watchlist/${holding.ticker}`}><strong>{holding.ticker}</strong> {holding.name}</Link><Why {...explainTickerMove({ ticker: holding.ticker, name: holding.name, changePct: holding.changePct, day: holding.day, stories: storyNotes, companies: COMPANIES, sectorName: holding.sector, sectorChange: world.sectors.find((sector) => sector.name === holding.sector)?.changePct, marketChange })} /></td>
-                <td>{holding.books.join(" + ")}</td>
-                <td className="num">{holding.shares}</td>
-                <td className="num">{money(holding.price, 2)}</td>
-                <td className={holding.day >= 0 ? "up num" : "down num"}>{money(holding.day, 0)}</td>
-                <td className={holding.total >= 0 ? "up num" : "down num"}>{money(holding.total, 0)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {world.holdings.length === 0 ? <p>This book is empty. Start a practice portfolio or import a CSV of real holdings.</p> : null}
+              }).line);
+              return (
+                <Link key={holding.ticker} href={`/watchlist/${holding.ticker}`} className="list-row link-row">
+                  <span style={{ minWidth: 0 }}>
+                    <span className="row-title"><span className="ticker">{holding.ticker}</span> <span className="faint small">{holding.shares} sh</span></span>
+                    <span className="row-sub clamp-2">{why}</span>
+                  </span>
+                  <span className="row-end">
+                    <span className="num strong">{money(holding.value, 0)}</span>
+                    <span className={`num small ${holding.changePct >= 0 ? "up" : "down"}`}>{signedPct(holding.changePct)}</span>
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="muted">This book is empty. Make a practice trade or import holdings below.</p>
+        )}
       </section>
-      {(world.view === "practice" || (!world.user.use_real && world.user.use_practice)) && world.user.use_practice ? (
-        <section className="grid split">
-          <form className="panel grid" action={trade}>
-            <h2>Practice trade</h2>
-            <p className="muted">Fills use the sample price. Cash started at $10,000.</p>
+
+      {topStories.length ? (
+        <section className="grid" aria-labelledby="news-impact">
+          <div className="section-head">
+            <h2 id="news-impact">News moving your book</h2>
+            <Link className="see-all" href="/portfolio/impact">Impact map</Link>
+          </div>
+          <div className="list">
+            {topStories.map((row) => (
+              <Link key={row.id} href={`/story/${encodeURIComponent(row.id)}`} className="list-row link-row">
+                <span style={{ minWidth: 0 }}>
+                  <span className="row-title clamp-2">{row.chains[0].headline}</span>
+                  <span className="chips" style={{ marginTop: 6 }}>
+                    {holdingChips(row.chains).slice(0, 3).map((chip) => (
+                      <span key={chip.ticker} className={`tchip ${chip.dollar >= 0 ? "up" : "down"}`}>{chip.ticker} {signedDollars(chip.dollar)}</span>
+                    ))}
+                  </span>
+                </span>
+                <span className="chev" aria-hidden="true">›</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {alerts.length ? (
+        <section className="grid" aria-labelledby="book-alerts">
+          <div className="section-head">
+            <h2 id="book-alerts">Recent alerts</h2>
+            <Link className="see-all" href="/alerts">All alerts</Link>
+          </div>
+          <div className="list">
+            {alerts.slice(0, 3).map((alert) => (
+              <Link key={alert.id} href="/alerts" className="list-row link-row">
+                <span style={{ minWidth: 0 }}>
+                  <span className="row-title clamp-2">{alertTitle(alert.title)}</span>
+                  {cleanCopy(alert.body) ? <span className="row-sub clamp-2">{cleanCopy(alert.body)}</span> : null}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {practiceOn ? (
+        <details className="panel panel-details">
+          <summary>Practice trade</summary>
+          <form className="grid" action={trade} style={{ marginTop: 8 }}>
+            <p className="muted small" style={{ margin: 0 }}>Fake money. Cash started at $10,000.</p>
             <label className="field">Ticker<input name="ticker" defaultValue="AAPL" required /></label>
             <label className="field">Shares<input name="shares" type="number" min="0.01" step="0.01" defaultValue="1" /></label>
             <label className="field">Price<input name="price" type="number" step="0.01" defaultValue={world.quotes.AAPL?.price ?? 100} /></label>
@@ -98,50 +148,30 @@ async function Body({ searchParams }: { searchParams: Promise<{ book?: string; e
               <button className="btn-ghost" name="side" value="sell" type="submit">Sell</button>
             </div>
           </form>
-          <div className="panel">
-            <h2>{world.club?.name}</h2>
-            <p className="muted">Join code <span className="num">{world.club?.code}</span>. Practice returns only. Fake money.</p>
-            <table>
-              <tbody>
-                <tr><td>You</td><td className="num">{world.practiceReturn === null ? "—" : signedPct(world.practiceReturn)}</td></tr>
-                {world.club?.members.map((member) => (
-                  <tr key={member.name}><td>{member.name}</td><td className="num">{signedPct(member.returnPct)}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        </details>
       ) : null}
-      {world.user.use_real && world.view !== "practice" ? (
-        <form className="panel grid" action={importHoldings}>
-          <h2>Import real holdings</h2>
-          <p className="muted">CSV with ticker, shares, cost_basis, purchase_date. Brokerage sync appears when SnapTrade or Plaid keys are set.</p>
-          <textarea name="csv" rows={5} defaultValue={"ticker,shares,cost_basis,purchase_date\nAAPL,4,190,2024-06-01"} />
-          <button className="btn" type="submit">Import into real book</button>
-        </form>
-      ) : null}
-      <section className="panel">
-        <h2>Impact on this book</h2>
-        {world.impact.chains.slice(0, 4).map((chain) => (
-          <div key={`${chain.storyId}-${chain.ticker}`} style={{ marginTop: 12 }}>
-            <Disclosure takeaway={chain.takeaway} meansForYou={chain.meansForYou} label={`See the chain for ${chain.ticker}`}>
-              <p>{chain.detail}</p>
-            </Disclosure>
+      {practiceOn && world.club ? (
+        <details className="panel panel-details">
+          <summary>{world.club.name}</summary>
+          <div className="list flush">
+            <div className="list-row"><span>You</span><span className="num">{world.practiceReturn === null ? "—" : signedPct(world.practiceReturn)}</span></div>
+            {world.club.members.map((member) => (
+              <div key={member.name} className="list-row"><span>{member.name}</span><span className="num">{signedPct(member.returnPct)}</span></div>
+            ))}
           </div>
-        ))}
-        <p><Link href="/portfolio/impact">Open the impact map</Link></p>
-      </section>
-      <section className="panel">
-        <h2>Alerts for these holdings</h2>
-        {alerts.length === 0 ? <p className="muted">No alerts yet for this view.</p> : null}
-        {alerts.map((alert) => (
-          <article key={alert.id} style={{ marginTop: 8 }}>
-            <strong>{alert.title}</strong>
-            <p className="muted">{alert.body}</p>
-          </article>
-        ))}
-        <p><Link href="/alerts">Alert settings</Link></p>
-      </section>
+          <p className="faint small">Join code <span className="num">{world.club.code}</span></p>
+        </details>
+      ) : null}
+      {realOn ? (
+        <details className="panel panel-details">
+          <summary>Import real holdings</summary>
+          <form className="grid" action={importHoldings} style={{ marginTop: 8 }}>
+            <p className="muted small" style={{ margin: 0 }}>Paste a CSV: ticker, shares, cost_basis, purchase_date.</p>
+            <textarea name="csv" rows={5} defaultValue={"ticker,shares,cost_basis,purchase_date\nAAPL,4,190,2024-06-01"} />
+            <button className="btn" type="submit">Import</button>
+          </form>
+        </details>
+      ) : null}
     </div>
   );
 }

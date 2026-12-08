@@ -1,28 +1,39 @@
 import { Suspense } from "react";
+import { cleanCopy } from "@/lib/copy";
 import { pageWorld } from "@/lib/page-world";
 
 export const metadata = { title: "Weekly recap" };
 
 export default function Page() {
-  return <Suspense fallback={<p className="muted">Loading recap…</p>}><Body /></Suspense>;
+  return <Suspense fallback={<div className="grid"><div className="skeleton h" /><div className="skeleton block" /></div>}><Body /></Suspense>;
 }
 
 async function Body() {
   const world = await pageWorld();
   const recap = world.recap as { takeaway: string; meansForYou: string; sections: { label: string; text: string }[]; detail: string } | null;
-  if (!recap) return <p>No Sunday recap yet.</p>;
+  if (!recap) return <div className="grid page"><h1>Weekly recap</h1><p className="muted">Your first recap arrives Sunday evening.</p></div>;
+  const means = cleanCopy(recap.meansForYou);
   return (
-    <div className="grid" style={{ maxWidth: 760 }}>
-      <p className="kicker">Sunday evening</p>
-      <h1>Weekly recap</h1>
-      <article className="panel">
-        <h2>{recap.takeaway}</h2>
-        <p className="means">{recap.meansForYou}</p>
+    <div className="grid page">
+      <header className="page-head">
+        <p className="kicker">Sunday recap</p>
+        <h1>Your week</h1>
+      </header>
+      <section className="read-box">
+        <p className="lede" style={{ fontWeight: 600 }}>{cleanCopy(recap.takeaway)}</p>
+        {means ? <p className="muted">{means}</p> : null}
+      </section>
+      <div className="list">
         {recap.sections.map((section) => (
-          <p key={section.label}><strong>{section.label}. </strong>{section.text}</p>
+          <div key={section.label} className="list-row" style={{ display: "block" }}>
+            <span className="s-meta">{section.label}</span>
+            <span className="row-sub" style={{ color: "var(--ink)", fontSize: 15.5 }}>{cleanCopy(section.text)}</span>
+          </div>
         ))}
-        <p className="detail">{recap.detail}</p>
-      </article>
+      </div>
+      {cleanCopy(recap.detail) ? (
+        <details className="more"><summary>How this was put together</summary><p>{cleanCopy(recap.detail)}</p></details>
+      ) : null}
     </div>
   );
 }

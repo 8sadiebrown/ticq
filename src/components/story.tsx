@@ -1,122 +1,86 @@
-"use client";
-
-import { useState } from "react";
-import { ArrowDownRight, ArrowUpRight, Landmark, Newspaper, X, Zap } from "lucide-react";
-import { Disclosure, GlossaryText, PlayButton } from "./client";
-import { money } from "@/lib/format";
-import type { NewsLink } from "@/lib/engine/explain";
+import Link from "next/link";
+import { byline, cleanCopy, isGenericLine, sameText } from "@/lib/copy";
 import type { ImpactChain } from "@/lib/engine/impact";
 
-export type StoryView = {
+export type StoryCardData = {
   id: string;
   headline: string;
+  summary?: string;
   takeaway: string;
-  meansForYou: string;
-  detail: string;
   source: string;
-  url: string;
-  sentiment: string;
-  live?: boolean;
-  tickers: string[];
-  regions: string[];
-  assetClasses: string[];
-  category?: string;
+  url?: string;
+  publishedAt?: string;
+  hoursAgo?: number;
+  tickers?: string[];
+  direct?: { ticker: string }[];
 };
 
-function tone(sentiment: string) {
-  if (sentiment === "positive") return "up";
-  if (sentiment === "negative") return "down";
-  return "";
+/** Net illustrated dollars per holding for one story, biggest first. */
+export function holdingChips(chains: ImpactChain[]): { ticker: string; dollar: number }[] {
+  const byTicker = new Map<string, number>();
+  for (const chain of chains) byTicker.set(chain.ticker, (byTicker.get(chain.ticker) ?? 0) + chain.estimatedDollar);
+  return [...byTicker.entries()]
+    .map(([ticker, dollar]) => ({ ticker, dollar }))
+    .filter((row) => Math.round(row.dollar) !== 0)
+    .sort((a, b) => Math.abs(b.dollar) - Math.abs(a.dollar));
 }
 
-export function StoryCard({
-  story,
-  chains,
-  impactScore,
-  links = [],
-}: {
-  story: StoryView;
-  chains: ImpactChain[];
-  impactScore: number;
-  links?: NewsLink[];
-}) {
-  const [open, setOpen] = useState(false);
-  const [openLink, setOpenLink] = useState<string | null>(null);
-  const direction = tone(story.sentiment);
-  const shown = links.slice(0, 4);
-  const expanded = shown.find((link) => `${link.kind}-${link.ticker}` === openLink);
+export function signedDollars(value: number): string {
+  const rounded = Math.round(value);
+  return `${rounded >= 0 ? "+" : "−"}$${Math.abs(rounded).toLocaleString("en-US")}`;
+}
+
+export function publishedIso(story: { publishedAt?: string; hoursAgo?: number }): string | undefined {
+  if (story.publishedAt) return story.publishedAt;
+  if (typeof story.hoursAgo === "number") return new Date(Date.now() - story.hoursAgo * 3_600_000).toISOString();
+  return undefined;
+}
+
+/** The one line under a headline: the story's own cause → effect, never a repeat of the headline. */
+export function previewLine(story: StoryCardData, chains: ImpactChain[]): string {
+  const own = cleanCopy(story.summary) || cleanCopy(story.takeaway);
+  if (own && !sameText(own, story.headline)) return own;
+  const top = [...chains]
+    .filter((chain) => !isGenericLine(chain.mechanism))
+    .sort((a, b) => Math.abs(b.estimatedDollar) - Math.abs(a.estimatedDollar))[0];
+  return top ? cleanCopy(top.mechanism) : "";
+}
+
+/** One card style for every story in the app: byline, headline, one explanation line, real chips. Tapping opens the read view. */
+export function StoryCard({ story, chains = [], href }: { story: StoryCardData; chains?: ImpactChain[]; href?: string }) {
+  const meta = byline(story.source, publishedIso(story));
+  const line = previewLine(story, chains);
+  const chips = holdingChips(chains).slice(0, 3);
+  const named = chips.length ? [] : (story.direct ?? []).map((item) => item.ticker).filter((ticker, index, list) => list.indexOf(ticker) === index).slice(0, 3);
   return (
-    <>
-      <article className="card">
-        <div className="story-row">
-          <button type="button" className="story-row" onClick={() => setOpen(true)}>
-            <span>
-              <span className={`chip ${direction}`}><Newspaper size={14} aria-hidden="true" /> {story.category || "Markets"}</span>
-              <h2 style={{ fontSize: 18, marginTop: 8 }}>{story.headline}</h2>
-              {story.takeaway && story.takeaway.trim() !== story.headline.trim() ? <p className="muted" style={{ margin: "4px 0 8px" }}>{story.takeaway}</p> : null}
-              <span className="chip"><Zap size={14} aria-hidden="true" /> Impact {impactScore}</span>
+    <Link className="s-card" href={href ?? `/story/${encodeURIComponent(story.id)}`}>
+      {meta ? <span className="s-meta">{meta}</span> : null}
+      <span className="s-title">{story.headline}</span>
+      {line ? <span className="s-text">{line}</span> : null}
+      {chips.length || named.length ? (
+        <span className="chips">
+          {chips.map((chip) => (
+            <span key={chip.ticker} className={`tchip ${chip.dollar >= 0 ? "up" : "down"}`}>
+              {chip.ticker} {signedDollars(chip.dollar)}
             </span>
-          </button>
-          <PlayButton
-            compact
-            label={`Play ${story.headline}`}
-            tracks={[{ id: story.id, title: story.headline, text: `${story.headline}. ${story.takeaway} ${story.meansForYou}` }]}
-          />
-        </div>
-        <div className="row">
-          {shown.map((link) => {
-            const key = `${link.kind}-${link.ticker}`;
-            return (
-              <button
-                key={key}
-                type="button"
-                className={`chip ticker ${link.direction === "negative" ? "down" : "up"}`}
-                aria-expanded={openLink === key}
-                onClick={() => setOpenLink((current) => (current === key ? null : key))}
-              >
-                {link.direction === "negative" ? <ArrowDownRight size={14} aria-hidden="true" /> : <ArrowUpRight size={14} aria-hidden="true" />}
-                {link.kind === "direct" ? "Direct" : "Indirect"} {link.ticker}
-              </button>
-            );
-          })}
-        </div>
-        {expanded ? <p className="why-open">{expanded.line}</p> : null}
-      </article>
-      {open ? (
-        <div className="sheet-back" role="presentation" onClick={() => setOpen(false)}>
-          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={`story-${story.id}`} onClick={(event) => event.stopPropagation()}>
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <span className="chip">{story.live ? "Live" : "From the brief"}</span>
-              <button type="button" className="icon-btn" aria-label="Close story" onClick={() => setOpen(false)}><X size={18} /></button>
-            </div>
-            <h2 id={`story-${story.id}`}>{story.headline}</h2>
-            <Disclosure
-              defaultOpen
-              takeaway={<GlossaryText text={story.takeaway} />}
-              meansForYou={<><strong>What this means for you. </strong><GlossaryText text={story.meansForYou} /></>}
-              label="See the full note"
-            >
-              <p><GlossaryText text={story.detail} /></p>
-              <p>Sentiment {story.sentiment}. Regions {story.regions.join(", ") || "broad"}. Assets {story.assetClasses.join(", ") || "markets"}.</p>
-              <p><a href={story.url}>Read the source</a> · {story.source}</p>
-            </Disclosure>
-            <h3><Landmark size={16} aria-hidden="true" /> Impact chain</h3>
-            {chains.length === 0 ? <p className="muted">No holding in this view sits on a clear path from this story.</p> : null}
-            {chains.map((chain) => (
-              <div key={chain.ticker} style={{ marginTop: 10 }}>
-                <Disclosure
-                  takeaway={<GlossaryText text={chain.takeaway} />}
-                  meansForYou={<GlossaryText text={chain.meansForYou} />}
-                  label={`See the chain for ${chain.ticker}`}
-                >
-                  <p className="num">{chain.direction} · about {money(chain.estimatedDollar)}</p>
-                  <p><GlossaryText text={chain.detail} /></p>
-                </Disclosure>
-              </div>
-            ))}
-          </div>
-        </div>
+          ))}
+          {named.map((ticker) => <span key={ticker} className="tchip">{ticker}</span>)}
+        </span>
       ) : null}
-    </>
+    </Link>
+  );
+}
+
+/** A compact one-line story row for lists inside a panel (company news, past briefs). */
+export function StoryRow({ story, href }: { story: StoryCardData; href: string }) {
+  const meta = byline(story.source, publishedIso(story));
+  return (
+    <Link className="list-row link-row" href={href}>
+      <span style={{ minWidth: 0 }}>
+        <span className="row-title clamp-2">{story.headline}</span>
+        {meta ? <span className="s-meta">{meta}</span> : null}
+      </span>
+      <span className="chev" aria-hidden="true">›</span>
+    </Link>
   );
 }

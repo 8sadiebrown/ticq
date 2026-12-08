@@ -1,5 +1,6 @@
 import { COMPANIES, type StoryDoc } from "../catalog";
-import { linkHeadline, type NewsLink } from "../engine/explain";
+import { isBusinessStory, linkHeadline, storyExplainer, type NewsLink } from "../engine/explain";
+import { sameText, stripSourceSuffix } from "../copy";
 import { normalizeHeadline } from "../engine/stories";
 import { signalsFromText, type LiveEarning, type LiveNews } from "./map";
 
@@ -55,26 +56,32 @@ export function applyQuotes(
   return { quotes: next, anyLive };
 }
 
-export function displaySummary(headline: string, summary: string, source = "the wire"): string {
+/** The publisher's summary, or "" when there is none or it only repeats the headline. Never a placeholder. */
+export function displaySummary(headline: string, summary: string): string {
   const left = normalizeHeadline(headline);
   const right = normalizeHeadline(summary);
-  if (!right || left === right) return `Live from ${source}. No separate summary was published.`;
+  if (!right || left === right || sameText(headline, summary)) return "";
   return summary.trim();
 }
 
 export function newsToStories(items: LiveNews[]): (StoryDoc & { publishedAt: string; live: true; links: NewsLink[] })[] {
   return items.map((item) => {
-    const blurb = displaySummary(item.headline, item.summary, item.source);
-    const text = `${item.headline}. ${item.summary}`;
+    const headline = stripSourceSuffix(item.headline, item.source);
+    const summary = displaySummary(headline, item.summary);
+    const text = `${headline}. ${summary}`;
     const links = linkHeadline(text, COMPANIES, { source: item.source, category: item.category });
     const named = links.filter((link) => link.kind === "direct").map((link) => link.ticker);
-    const signals = signalsFromText(text, named);
+    // A crime or sports headline that happens to mention China or oil is not a market story; give it no impact path.
+    const business = isBusinessStory({ text, category: item.category, source: item.source });
+    const signals = business ? signalsFromText(text, named) : { direct: [], factors: [], sentiment: "neutral" as const };
     return {
       id: item.id,
-      headline: item.headline,
-      takeaway: blurb,
-      meansForYou: "This headline is live from Finnhub. A direct link names the company. An indirect link is a theme that can reach a holding through costs, customers, or rates.",
-      detail: blurb,
+      headline,
+      summary,
+      // Ticq's own line: the publisher's summary when there is one, otherwise a specific cause-and-effect sentence.
+      takeaway: summary || (business ? storyExplainer(text, links, { category: item.category, source: item.source }) : ""),
+      meansForYou: "",
+      detail: "",
       source: item.source,
       sourceTier: 4,
       url: item.url,

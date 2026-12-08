@@ -335,7 +335,10 @@ describe("news impact engine", () => {
     expect(result.chains[0].estimatedReturn).toBeCloseTo(-0.04 * 0.5 * 0.4);
     expect(result.chains[0].estimatedDollar).toBeCloseTo(10 * 100 * -0.008);
     expect(result.chains[0].channel).toBe("relationship");
-    expect(result.chains[0].takeaway).toContain("practice portfolio");
+    expect(result.chains[0].mechanism).toBe("A tighter supply chain can slow Nvidia.");
+    expect(result.chains[0].you).toBe("Your 10 practice shares: about -$8.");
+    expect(result.chains[0].takeaway).toBe("A tighter supply chain can slow Nvidia. Your 10 practice shares: about -$8.");
+    expect(result.chains[0].detail).not.toMatch(/not advice|not a forecast/);
   });
 
   it("uses computed betas for factor dollars and ranks holdings", () => {

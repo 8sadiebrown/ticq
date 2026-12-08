@@ -101,7 +101,7 @@ export function SilentModeHint() {
   const ios = useIsIos();
   if (!ios) return null;
   return (
-    <p className="muted silent-hint" style={{ fontSize: 13, margin: "6px 0 0" }}>
+    <p className="faint silent-hint" style={{ fontSize: 12.5, margin: "8px 0 0" }}>
       No sound? Turn off Silent Mode or turn up the volume.
     </p>
   );
@@ -315,7 +315,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function PlayButton({ tracks, label, compact = false }: { tracks: Track[]; label: string; compact?: boolean }) {
+export function PlayButton({ tracks, label, compact = false, ghost = false }: { tracks: Track[]; label: string; compact?: boolean; ghost?: boolean }) {
   const player = usePlayer();
   if (compact) {
     return (
@@ -325,7 +325,7 @@ export function PlayButton({ tracks, label, compact = false }: { tracks: Track[]
     );
   }
   return (
-    <button type="button" className="btn" onClick={() => player.play(tracks)}>
+    <button type="button" className={ghost ? "btn-ghost" : "btn"} onClick={() => player.play(tracks)}>
       {label}
     </button>
   );

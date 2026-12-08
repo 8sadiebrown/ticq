@@ -267,14 +267,14 @@ export function buildBriefScripts(input: {
 }): { full: string; quick: string } {
   const greeting = `Good morning ${input.firstName}. This is your Ticq 7am Brief for ${input.dateLabel}.`;
   const fullStories = input.stories
-    .map((story, index) => `Story ${index + 1}. ${story.headline}. ${story.takeaway}`)
+    .map((story, index) => `Story ${index + 1}. ${story.headline}.${story.takeaway ? ` ${story.takeaway}` : ""}`)
     .join(" ");
   const outro =
     "That is your 7am Brief. Ticq is educational. It is not investment advice, and nothing here is a guarantee.";
   const full = `${greeting} ${fullStories} ${input.portfolioLine} ${outro}`;
   const quickStories = input.stories
     .slice(0, 3)
-    .map((story) => story.takeaway)
+    .map((story) => story.takeaway || `${story.headline}.`)
     .join(" ");
   const quick = `${greeting} In about two minutes: ${quickStories} ${input.portfolioLine} ${outro}`;
   return { full, quick };

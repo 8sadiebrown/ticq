@@ -4,7 +4,7 @@ import { Bell, BookOpen, Briefcase, Eye, LineChart, Newspaper, Settings } from "
 import { logout } from "@/lib/actions";
 import { Mark } from "./mark";
 import { PRIMARY_NAV } from "@/lib/engine/routes";
-import { HeaderSearch, SampleBanner } from "./client";
+import { HeaderSearch } from "./client";
 
 const ICONS = {
   "/brief": Newspaper,
@@ -27,8 +27,8 @@ const GROUPS: Record<string, { href: string; label: string }[]> = {
     { href: "/portfolio/insights", label: "Insights" },
     { href: "/portfolio/earnings", label: "Earnings" },
     { href: "/portfolio/dividends", label: "Dividends" },
-    { href: "/portfolio/recap", label: "Weekly recap" },
-    { href: "/portfolio/record", label: "Track record" },
+    { href: "/portfolio/recap", label: "Recap" },
+    { href: "/portfolio/record", label: "Record" },
   ],
   "/learn": [
     { href: "/learn", label: "Lessons" },
@@ -84,7 +84,6 @@ export function Shell({
         </div>
       </aside>
       <div className="main">
-        <SampleBanner live={live} />
         <header className="top">
           <Link href="/brief" className="brand mobile-brand" aria-label="Ticq home">
             <Mark size={24} />
@@ -118,7 +117,8 @@ export function Shell({
         ) : null}
         <div id="content">{children}</div>
         <p className="disclaimer" style={{ margin: "28px auto 0", maxWidth: "var(--content)" }}>
-          Ticq is for education. It is not financial, investment, tax, or legal advice, and nothing here is a recommendation to buy or sell.
+          {live ? "Quotes and headlines via Finnhub and the publishers named on each story; quotes can be delayed." : "Some quotes and stories are sample data while live data is unavailable."}{" "}
+          Dollar impacts are estimates. Ticq is for education, not financial advice or a recommendation to buy or sell.
         </p>
       </div>
       <nav className="mobile-nav" aria-label="Primary">

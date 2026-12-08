@@ -23,14 +23,14 @@ describe("chart copy", () => {
 });
 
 describe("phone portfolio layout", () => {
-  it("uses shrinkable columns and stacked holding cards on a phone", () => {
+  it("uses shrinkable list rows for holdings on a phone", () => {
     const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
     const page = readFileSync(new URL("../app/(main)/portfolio/page.tsx", import.meta.url), "utf8");
     expect(css).toContain("minmax(0, 1fr)");
     expect(css).toContain("overflow-x: clip");
-    expect(css).toMatch(/\.holdings-table\s*\{[^}]*display:\s*none/);
-    expect(css).toMatch(/\.holdings-cards\s*\{[^}]*display:\s*grid/);
-    expect(page).toContain("holdings-cards");
-    expect(page).toContain('className="holdings-table"');
+    expect(css).toMatch(/\.list-row\s*\{[^}]*min-width:\s*0/);
+    expect(css).toMatch(/\.clamp-2\s*\{[^}]*-webkit-line-clamp:\s*2/);
+    expect(page).toContain("list-row link-row");
+    expect(page).toContain("row-sub clamp-2");
   });
 });

@@ -32,7 +32,8 @@ function renderScript(dateLabel: string, stories: AudioStory[]): string {
     const lead = index === 0 ? "First up." : index === stories.length - 1 && stories.length > 2 ? "And last." : "Next.";
     // Live headlines carry a stock line instead of a real "what it means"; reading it aloud sounds like filler.
     const means = story.meansForYou && !story.live ? ` ${sentence(story.meansForYou)}` : "";
-    parts.push(`${lead} ${sentence(story.headline)} ${sentence(story.takeaway)}${means}`);
+    const takeaway = story.takeaway.trim() ? ` ${sentence(story.takeaway)}` : "";
+    parts.push(`${lead} ${sentence(story.headline)}${takeaway}${means}`);
   });
   parts.push("That is your 7am Brief. Ticq is educational. It is not investment advice, and nothing here is a guarantee.");
   return parts.join(" ");

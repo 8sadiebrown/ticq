@@ -1,17 +1,20 @@
 import { io } from "next/cache";
 import { Suspense } from "react";
+import Link from "next/link";
 import { PlayButton, SilentModeHint } from "@/components/client";
-import { StoryCard } from "@/components/story";
-import { COMPANIES } from "@/lib/catalog";
-import { linksForStory } from "@/lib/engine/explain";
+import { signedDollars, StoryCard } from "@/components/story";
+import { saveEdition, snapshotOf } from "@/lib/story-read";
 import { buildBriefScripts, wordCount } from "@/lib/engine/market";
 import { scoreImpact } from "@/lib/engine/stories";
-import { longDate, money } from "@/lib/format";
+import { longDate, signedPct } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
 import { getTodaysBriefAudio } from "@/lib/tts/brief-audio";
-import { greetingForHour, zonedParts } from "@/lib/engine/time";
+import { greetingForHour, localDateKeyInZone, zonedParts } from "@/lib/engine/time";
 
 export const metadata = { title: "Your 7am Brief" };
+
+/** How many stories the brief shows; the rest stay out of the way. */
+const SHOWN = 12;
 
 const STRIP = [
   ["SPX", "S&P 500"],
@@ -33,7 +36,7 @@ function sectionFor(story: { category?: string; headline: string; sectors?: stri
   return "More stories";
 }
 
-export default function Page({ searchParams }: { searchParams: Promise<{ open?: string; book?: string }> }) {
+export default function Page({ searchParams }: { searchParams: Promise<{ book?: string }> }) {
   return (
     <Suspense fallback={<div className="grid"><div className="skeleton h" /><div className="skeleton block" /><div className="skeleton block" /></div>}>
       <Brief searchParams={searchParams} />
@@ -41,7 +44,7 @@ export default function Page({ searchParams }: { searchParams: Promise<{ open?: 
   );
 }
 
-async function Brief({ searchParams }: { searchParams: Promise<{ open?: string; book?: string }> }) {
+async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }> }) {
   await io();
   const query = await searchParams;
   const world = await pageWorld(query.book);
@@ -69,70 +72,86 @@ async function Brief({ searchParams }: { searchParams: Promise<{ open?: string; 
   const fullTracks = recording
     ? [{ id: "recording", title: "Your 7am Brief", text: recording.script, audioUrl: recording.url }]
     : spokenTracks;
-  const top = stories.slice(0, 3);
+  // What you see: stories that reach your holdings first (biggest dollar effect), then the rest by importance.
+  const reach = new Map<string, number>();
+  for (const chain of world.impact.chains) reach.set(chain.storyId, (reach.get(chain.storyId) ?? 0) + Math.abs(chain.estimatedDollar));
+  const ranked = [...stories].sort((a, b) => (reach.get(b.id) ?? 0) - (reach.get(a.id) ?? 0) || b.impactScore - a.impactScore);
+  const shown = ranked.slice(0, SHOWN);
+  const top = shown.slice(0, 3);
   const groups = new Map<string, typeof stories>();
-  for (const story of stories.slice(3)) {
+  for (const story of shown.slice(3)) {
     const name = sectionFor(story);
     groups.set(name, [...(groups.get(name) ?? []), story]);
   }
+  await saveEdition(localDateKeyInZone(now, world.user.timezone), shown.map(snapshotOf)).catch(() => undefined);
+  const chainsOf = (id: string) => world.impact.chains.filter((chain) => chain.storyId === id);
+  const net = world.impact.summary.netDollar;
   const helped = world.impact.summary.helped;
   const hurt = world.impact.summary.hurt;
+  const movers = world.impact.ranking.filter((row) => Math.round(row.netDollar) !== 0).slice(0, 4);
   return (
-    <div className="grid">
-      <header>
+    <div className="grid page">
+      <header className="page-head">
         <p className="kicker">{hello}, {first}</p>
         <h1>Your 7am Brief</h1>
-        <p className="muted">{dateLabel} · {world.user.timezone} · {world.label}</p>
-        <div className="row" style={{ marginTop: 12 }}>
+        <p className="muted">{dateLabel}</p>
+        <div className="row" style={{ marginTop: 14 }}>
           <PlayButton tracks={fullTracks} label={`Play brief · ${minutes} min`} />
-          <PlayButton tracks={[{ id: "quick", title: "Two minutes", text: scripts.quick }]} label="2-min quick listen" />
-          <SilentModeHint />
+          <PlayButton tracks={[{ id: "quick", title: "Two minutes", text: scripts.quick }]} label="2-min version" ghost />
         </div>
+        <SilentModeHint />
       </header>
-      <div className="ticker-strip" aria-label="Market strip">
+      <div className="ticker-strip" aria-label="Markets">
         {STRIP.map(([symbol, label]) => {
           const quote = world.markets.find((item) => item.symbol === symbol);
           const change = quote?.changePct ?? 0;
           return (
-            <article key={symbol} className="ticker-card">
-              <div className="faint">{label}</div>
-              <div className="num" style={{ fontWeight: 700 }}>{quote ? quote.price.toLocaleString() : "—"}</div>
-              <div className={change >= 0 ? "up" : "down"}>{change >= 0 ? "↑" : "↓"} {(change * 100).toFixed(1)}%</div>
-              <svg viewBox="0 0 80 24" width="80" height="24" aria-hidden="true">
-                <path d={`M2 16 L78 ${16 - Math.max(-12, Math.min(12, change * 180))}`} fill="none" stroke={change >= 0 ? "var(--up)" : "var(--down)"} strokeWidth="2" />
-              </svg>
-            </article>
+            <Link key={symbol} className="ticker-card" href="/markets">
+              <span className="faint">{label}</span>
+              <span className="num strong">{quote ? quote.price.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"}</span>
+              <span className={`num ${change >= 0 ? "up" : "down"}`}>{signedPct(change)}</span>
+            </Link>
           );
         })}
       </div>
-      <section className="panel" aria-labelledby="portfolio-today">
-        <p className="kicker" id="portfolio-today">Your portfolio today</p>
-        <h2 className="num">{money(world.impact.summary.netDollar)} net illustrated impact</h2>
-        <p className="muted">{helped} leaning up · {hurt} leaning down. {world.today.meansForYou}</p>
-        <div className="grid">
-          {world.impact.ranking.slice(0, 4).map((row) => (
-            <div key={row.ticker} className="row" style={{ justifyContent: "space-between" }}>
-              <strong className="ticker">{row.ticker}</strong>
-              <span className={row.netDollar >= 0 ? "up num" : "down num"}>{row.netDollar >= 0 ? "↑" : "↓"} {money(row.netDollar)}</span>
+      {world.positions.length ? (
+        <section className="panel" aria-labelledby="portfolio-today">
+          <div className="section-head">
+            <h2 id="portfolio-today">Your portfolio today</h2>
+            <Link href="/portfolio" className="see-all">Portfolio</Link>
+          </div>
+          <p className="big num"><span className={net >= 0 ? "up" : "down"}>{signedDollars(net)}</span> <span className="faint small">from today&apos;s news</span></p>
+          <p className="faint small">{helped} helped · {hurt} hurt</p>
+          {movers.length ? (
+            <div className="list flush">
+              {movers.map((row) => (
+                <Link key={row.ticker} href={`/watchlist/${row.ticker}`} className="list-row link-row">
+                  <span className="ticker">{row.ticker}</span>
+                  <span className={`num ${row.netDollar >= 0 ? "up" : "down"}`}>{signedDollars(row.netDollar)}</span>
+                </Link>
+              ))}
             </div>
-          ))}
+          ) : null}
+        </section>
+      ) : null}
+      <section className="grid" aria-labelledby="top-stories">
+        <h2 id="top-stories">Top stories</h2>
+        <div className="feed">
+          {top.map((story) => <StoryCard key={story.id} story={story} chains={chainsOf(story.id)} />)}
         </div>
-      </section>
-      <section className="grid">
-        <h2>Top stories</h2>
-        {top.map((story) => (
-          <StoryCard key={story.id} story={story} impactScore={story.impactScore} links={linksForStory(story, COMPANIES)} chains={world.impact.chains.filter((chain) => chain.storyId === story.id)} />
-        ))}
       </section>
       {[...groups.entries()].map(([name, items]) => (
         <section key={name} className="grid">
           <h2>{name}</h2>
-          {items.map((story) => (
-            <StoryCard key={story.id} story={story} impactScore={story.impactScore} links={linksForStory(story, COMPANIES)} chains={world.impact.chains.filter((chain) => chain.storyId === story.id)} />
-          ))}
+          <div className="feed">
+            {items.map((story) => <StoryCard key={story.id} story={story} chains={chainsOf(story.id)} />)}
+          </div>
         </section>
       ))}
-      {query.open === "1" && top[0] ? <p className="faint">Open a card for the full note, what it means for you, and the impact chain.</p> : null}
+      <Link className="list-row link-row panel" href="/brief/archive">
+        <span className="row-title">Past briefs</span>
+        <span className="chev" aria-hidden="true">›</span>
+      </Link>
     </div>
   );
 }

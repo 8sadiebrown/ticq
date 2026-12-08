@@ -1,72 +1,82 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { X } from "lucide-react";
 import { addWatch, removeWatch } from "@/lib/actions";
 import { Spark } from "@/components/client";
-import { Why } from "@/components/why";
 import { COMPANIES } from "@/lib/catalog";
-import { explainMetric, explainTickerMove } from "@/lib/engine/explain";
+import { cleanCopy } from "@/lib/copy";
+import { explainTickerMove } from "@/lib/engine/explain";
 import { money, signedPct } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
 
 export const metadata = { title: "Watchlist" };
 
 export default function Page({ searchParams }: { searchParams: Promise<{ error?: string; t?: string }> }) {
-  return <Suspense fallback={<p className="muted">Loading watchlist…</p>}><Body searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<div className="grid"><div className="skeleton h" /><div className="skeleton block" /></div>}><Body searchParams={searchParams} /></Suspense>;
 }
 
 async function Body({ searchParams }: { searchParams: Promise<{ error?: string; t?: string }> }) {
   const query = await searchParams;
   const world = await pageWorld();
   return (
-    <div className="grid">
-      <header>
-        <p className="kicker">Watchlist</p>
-        <h1>Names you are following</h1>
-        <p className="muted">Separate from the portfolio. Add a ticker you know. The brief still mentions them when a story does.</p>
+    <div className="grid page">
+      <header className="page-head">
+        <h1>Watchlist</h1>
       </header>
-      <form className="row" action={addWatch}>
-        <label className="field">Add a ticker<input name="ticker" placeholder="COST" aria-label="Ticker to add" autoCapitalize="characters" autoCorrect="off" /></label>
+      <form className="add-row" action={addWatch}>
+        <input name="ticker" placeholder="Add a ticker, like COST" aria-label="Ticker to add" autoCapitalize="characters" autoCorrect="off" />
         <button className="btn" type="submit">Add</button>
       </form>
-      {query.error === "unknown" ? <p className="down" role="alert">Ticq does not have data for {query.t || "that ticker"} yet. Try a name like AAPL, COST, or NKE.</p> : null}
+      {query.error === "unknown" ? <p className="down" role="alert">Ticq does not have data for {query.t || "that ticker"} yet. Try AAPL, COST, or NKE.</p> : null}
       {query.error === "empty" ? <p className="down" role="alert">Type a ticker first, like COST.</p> : null}
-      <div className="grid">
-        {world.watch.map((ticker) => {
-          const quote = world.quotes[ticker];
-          const company = world.companies[ticker];
-          const change = quote ? quote.price / quote.prev_close - 1 : 0;
-          const spark = (world.candles[ticker] ?? []).slice(-24).map((bar) => bar.close);
-          const why = explainTickerMove({
-            ticker,
-            name: company?.name ?? ticker,
-            changePct: change,
-            stories: world.stories,
-            companies: COMPANIES,
-            sectorName: company?.sector,
-            sectorChange: world.sectors.find((sector) => sector.name === company?.sector)?.changePct,
-            marketChange: world.markets.find((item) => item.symbol === "SPX")?.changePct,
-          });
-          const quoteWhy = explainMetric(quote?.live ? "live" : "sample");
-          return (
-            <article key={ticker} className="card row" style={{ justifyContent: "space-between" }}>
-              <div>
-                <Link className="watch-link" href={`/watchlist/${ticker}`}><strong>{ticker}</strong> {company?.name}</Link>
-                <p className="muted">{company?.plain}</p>
-              </div>
-              <div>
-                <Spark values={spark} up={change >= 0} />
-                <div className="num">{quote ? money(quote.price, 2) : "—"} {signedPct(change)} {quote?.live ? "· Live" : ""}</div>
-                <Why {...why} />
-                <Why {...quoteWhy} />
-                <form action={removeWatch}>
-                  <input type="hidden" name="ticker" value={ticker} />
-                  <button type="submit" className="btn-ghost" aria-label={`Remove ${ticker} from watchlist`}>Remove</button>
-                </form>
-              </div>
-            </article>
-          );
-        })}
-      </div>
+      {world.watch.length ? (
+        <div className="list">
+          {world.watch.map((ticker) => {
+            const quote = world.quotes[ticker];
+            const company = world.companies[ticker];
+            const change = quote ? quote.price / quote.prev_close - 1 : 0;
+            const spark = (world.candles[ticker] ?? []).slice(-24).map((bar) => bar.close);
+            const why = cleanCopy(explainTickerMove({
+              ticker,
+              name: company?.name ?? ticker,
+              changePct: change,
+              stories: world.stories,
+              companies: COMPANIES,
+              sectorName: company?.sector,
+              sectorChange: world.sectors.find((sector) => sector.name === company?.sector)?.changePct,
+              marketChange: world.markets.find((item) => item.symbol === "SPX")?.changePct,
+            }).line);
+            return (
+              <Link key={ticker} className="list-row link-row" href={`/watchlist/${ticker}`}>
+                <span style={{ minWidth: 0, flex: 1 }}>
+                  <span className="row-title"><span className="ticker">{ticker}</span> {company?.name && company.name !== ticker ? <span className="faint small">{company.name}</span> : null}</span>
+                  <span className="row-sub clamp-2">{why}</span>
+                </span>
+                <span className="spark-cell" aria-hidden="true"><Spark values={spark} up={change >= 0} /></span>
+                <span className="row-end">
+                  <span className="num strong">{quote ? money(quote.price, 2) : "—"}</span>
+                  <span className={`num small ${change >= 0 ? "up" : "down"}`}>{signedPct(change)}</span>
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="muted">Add a ticker to follow it here. The brief mentions it when a story does.</p>
+      )}
+      {world.watch.length ? (
+        <details className="panel panel-details">
+          <summary>Edit list</summary>
+          <div className="chips" style={{ marginTop: 6 }}>
+            {world.watch.map((ticker) => (
+              <form key={ticker} action={removeWatch}>
+                <input type="hidden" name="ticker" value={ticker} />
+                <button type="submit" className="tchip remove" aria-label={`Remove ${ticker} from watchlist`}>{ticker} <X size={14} aria-hidden="true" /></button>
+              </form>
+            ))}
+          </div>
+        </details>
+      ) : null}
     </div>
   );
 }

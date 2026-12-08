@@ -20,6 +20,8 @@ export type Company = {
 };
 
 export type StoryDoc = StorySignal & {
+  /** The publisher's own summary, when one exists. Live headlines often have none. */
+  summary?: string;
   detail: string;
   source: string;
   sourceTier: number;

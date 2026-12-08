@@ -1,6 +1,7 @@
 import "server-only";
 
 import { put } from "@vercel/blob";
+import { cleanCopy } from "../copy";
 import { database, get } from "../db";
 import { BRIEF_AUDIO_ZONE, type Env } from "../engine/brief-audio";
 import { localDateKeyInZone } from "../engine/time";
@@ -53,7 +54,12 @@ export async function runBriefAudioTick(env: Env = process.env, now = new Date()
     env,
     now,
     store: dbStore,
-    loadStories: async () => (await loadSharedStories()).map((story) => ({ headline: story.headline, takeaway: story.takeaway, meansForYou: story.meansForYou, live: Boolean((story as { live?: boolean }).live) })),
+    loadStories: async () =>
+      (await loadSharedStories()).map((story) => {
+        const live = Boolean((story as { live?: boolean }).live);
+        // A live headline is read with the publisher's summary only, never a placeholder about where it came from.
+        return { headline: story.headline, takeaway: live ? cleanCopy(story.summary) : story.takeaway, meansForYou: story.meansForYou, live };
+      }),
     synthesize: synthesizeSpeech,
     upload: async (pathname, bytes) => {
       const blob = await put(pathname, bytes, { access: "public", contentType: "audio/mpeg", addRandomSuffix: true, cacheControlMaxAge: 31536000 });

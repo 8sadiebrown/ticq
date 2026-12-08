@@ -63,8 +63,15 @@ export type ImpactChain = {
   estimatedDollar: number;
   channel: "direct" | "relationship" | "factor";
   primaryFactor: FactorId | null;
+  /** Cause → effect for this holding, in one sentence ("Jet fuel is one of Delta's biggest costs, so…"). */
+  mechanism: string;
+  /** What it means for you, with your numbers ("Your 40 practice shares: about -$97."). */
+  you: string;
+  /** mechanism + you, kept for alerts and older callers. */
   takeaway: string;
+  /** The story's own "what it means" line when it has a specific one; "" otherwise. */
   meansForYou: string;
+  /** The math, for the "How Ticq estimated this" disclosure. */
   detail: string;
 };
 
@@ -109,13 +116,8 @@ export function analyzeImpact(input: {
       if (!merged) continue;
       const dollar = position.shares * price * merged.est;
       const magnitude = magnitudeFromReturn(merged.est);
-      const bookPhrase = bookPhraseFor(position.books);
-      const way =
-        merged.direction === "positive"
-          ? "leans positive"
-          : merged.direction === "negative"
-            ? "leans negative"
-            : "has mixed signals";
+      const mechanism = specificLine(merged.plain) || story.takeaway;
+      const you = `Your ${formatShares(position.shares)} ${bookLabel(position.books)} shares: about ${signedUsd(dollar)}.`;
       chains.push({
         storyId: story.id,
         headline: story.headline,
@@ -131,13 +133,14 @@ export function analyzeImpact(input: {
         estimatedDollar: dollar,
         channel: merged.channel,
         primaryFactor: merged.primaryFactor,
-        takeaway: `${story.takeaway} For ${position.ticker}, that ${way}. You hold ${formatShares(position.shares)} shares ${bookPhrase}, so the illustrated exposure is about ${usd(Math.abs(dollar))}.`,
-        meansForYou: meansLine(story.meansForYou, position.books),
+        mechanism,
+        you,
+        takeaway: `${mechanism} ${you}`,
+        meansForYou: story.meansForYou,
         detail: [
           ...merged.detail,
           `Estimated return ${(merged.est * 100).toFixed(2)}% × ${formatShares(position.shares)} shares × ${usd(price)} = ${usd(dollar)}.`,
-          `Confidence ${Math.round(merged.confidence * 100)}% · horizon ${story.horizon} · channel ${merged.channel}.`,
-          "These figures are estimates from the relationship graph and from factor betas fit to return history. They are not a forecast and not advice.",
+          `Confidence ${Math.round(merged.confidence * 100)}% · horizon ${story.horizon}.`,
         ].join(" "),
       });
     }
@@ -173,7 +176,7 @@ export function portfolioToday(input: {
   if (input.ranking.length === 0) {
     return {
       takeaway: `${input.scopeLabel} has no holdings for today's news to land on.`,
-      meansForYou: "Turn on a practice portfolio, import real holdings, or both. The brief follows whichever you keep.",
+      meansForYou: "",
       lines: [],
       detail: "News impact is computed only for tickers in the selected book.",
     };
@@ -182,8 +185,7 @@ export function portfolioToday(input: {
   const factor = input.summary.topFactor ? FACTOR_LABEL[input.summary.topFactor] : "company-specific news";
   return {
     takeaway: `${input.scopeLabel}: the largest illustrated news exposure is ${lead.ticker} at ${usd(lead.netDollar)}. Across holdings the net illustration is ${usd(input.summary.netDollar)}.`,
-    meansForYou:
-      "This is a way to see which names in your book sit closest to today's stories. A positive figure is not a promise the stock rises, and a negative figure is not a reason to sell.",
+    meansForYou: "",
     lines: input.ranking.slice(0, 6).map(
       (row) =>
         `${row.ticker} · ${row.direction} · ${usd(row.netDollar)} · ${bookList(row.books)}`,
@@ -351,20 +353,22 @@ function mergePaths(paths: Path[]): (Path & { direction: Direction }) | null {
   };
 }
 
-function meansLine(storyLine: string, books: BookKind[]): string {
-  const book =
-    books.length > 1
-      ? "Part of this position is practice money and part is a real holding you entered. The dollar figure scales with the combined share count."
-      : books[0] === "practice"
-        ? "This position is in the practice portfolio, so the dollars are simulated. The size still shows how much a move like this would matter."
-        : "This position is in the real holdings you entered. The dollar figure is an illustration of exposure, not a forecast of profit or loss.";
-  return `${storyLine} ${book}`;
+/** The most holding-specific plain step: the last one that is a real sentence. */
+function specificLine(plain: string[]): string {
+  const lines = plain.map((line) => line.trim()).filter((line) => line.length > 12 && !/^The headline (is about|matches)/i.test(line));
+  const last = lines[lines.length - 1] ?? "";
+  return last && !/[.!?]$/.test(last) ? `${last}.` : last;
 }
 
-function bookPhraseFor(books: BookKind[]): string {
-  if (books.length > 1) return "across practice and real books";
-  if (books[0] === "practice") return "in your practice portfolio";
-  return "in your real holdings";
+function bookLabel(books: BookKind[]): string {
+  if (books.length > 1) return "practice + real";
+  return books[0] === "practice" ? "practice" : "real";
+}
+
+function signedUsd(value: number): string {
+  const rounded = Math.round(value);
+  if (rounded === 0) return "$0";
+  return `${rounded > 0 ? "+" : "-"}$${Math.abs(rounded).toLocaleString("en-US")}`;
 }
 
 function bookList(books: BookKind[]): string {

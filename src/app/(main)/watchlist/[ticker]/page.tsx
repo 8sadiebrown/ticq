@@ -1,10 +1,13 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CandleChart, Disclosure, GlossaryText } from "@/components/client";
-import { Why } from "@/components/why";
+import { ArrowLeft } from "lucide-react";
+import { CandleChart } from "@/components/client";
+import { holdingChips, signedDollars, StoryRow } from "@/components/story";
 import { COMPANIES } from "@/lib/catalog";
-import { explainMetric, explainTickerMove } from "@/lib/engine/explain";
-import { displaySummary } from "@/lib/finnhub/merge";
+import { cleanCopy, isGenericLine } from "@/lib/copy";
+import { explainTickerMove } from "@/lib/engine/explain";
+import { newsToStories } from "@/lib/finnhub/merge";
 import { compact, filingLabel, filingTitleIsRedundant, money, signedPct } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
 import { getCompanyLive } from "@/lib/finnhub/client";
@@ -15,7 +18,7 @@ export async function generateStaticParams() {
 }
 
 export default function Page({ params }: { params: Promise<{ ticker: string }> }) {
-  return <Suspense fallback={<p className="muted">Loading company…</p>}><Body params={params} /></Suspense>;
+  return <Suspense fallback={<div className="grid"><div className="skeleton h" /><div className="skeleton block" /></div>}><Body params={params} /></Suspense>;
 }
 
 async function Body({ params }: { params: Promise<{ ticker: string }> }) {
@@ -37,18 +40,18 @@ async function Body({ params }: { params: Promise<{ ticker: string }> }) {
     if (liveCompany.metric.pe) company.pe = liveCompany.metric.pe;
     if (liveCompany.metric.dividendYield !== null) company.dividendYield = liveCompany.metric.dividendYield;
   }
-  const liveNews = (liveCompany?.news ?? []).map((item) => ({ id: item.id, headline: item.headline, takeaway: item.summary, live: true }));
-  const liveFilings = (liveCompany?.filings ?? []).map((item) => ({ ...item, summary: "Live Finnhub filing.", live: true }));
   const change = quote.price / quote.prev_close - 1;
   const bars = world.candles[ticker] ?? [];
-  const chains = world.impact.chains.filter((chain) => chain.ticker === ticker);
-  const news = [
-    ...liveNews,
-    ...world.stories.filter((story) => story.tickers.includes(ticker) || story.direct.some((item) => item.ticker === ticker)).map((story) => ({ ...story, live: Boolean(story.live) })),
-  ];
-  const filings = [...liveFilings, ...world.filings.filter((filing) => filing.ticker === ticker).map((filing) => ({ ...filing, live: false }))];
+  const chains = world.impact.chains.filter((chain) => chain.ticker === ticker).sort((a, b) => Math.abs(b.estimatedDollar) - Math.abs(a.estimatedDollar));
+  const holding = world.holdings.find((row) => row.ticker === ticker);
+  const feedNews = world.stories.filter((story) => story.tickers.includes(ticker) || story.direct.some((item) => item.ticker === ticker));
+  const liveNews = newsToStories((liveCompany?.news ?? []).slice(0, 8)).filter((story) => !feedNews.some((item) => item.id === story.id));
+  const filings = [
+    ...(liveCompany?.filings ?? []),
+    ...world.filings.filter((filing) => filing.ticker === ticker),
+  ].slice(0, 4);
   const earnings = world.earnings.filter((event) => event.ticker === ticker);
-  const beta = world.betas[ticker];
+  const next = earnings.find((event) => event.status === "upcoming");
   const move = explainTickerMove({
     ticker,
     name: company.name,
@@ -58,75 +61,99 @@ async function Body({ params }: { params: Promise<{ ticker: string }> }) {
     sectorName: company.sector,
     sectorChange: world.sectors.find((sector) => sector.name === company.sector)?.changePct,
     marketChange: world.markets.find((item) => item.symbol === "SPX")?.changePct,
-    earningsSoon: earnings.some((event) => event.status === "upcoming"),
+    earningsSoon: Boolean(next),
   });
+  const record = world.predictions.filter((row) => row.ticker === ticker);
   return (
-    <div className="grid" style={{ maxWidth: 880 }}>
-      <header>
-        <p className="kicker">{company.sector} · {company.exchange}</p>
+    <div className="grid page">
+      <Link className="back" href="/watchlist"><ArrowLeft size={18} aria-hidden="true" /> Watchlist</Link>
+      <header className="page-head">
+        <p className="kicker"><span className="ticker">{ticker}</span> · {company.sector}</p>
         <h1>{company.name}</h1>
-        <p className="num" style={{ fontSize: 32 }}>{money(quote.price, 2)} <span className={change >= 0 ? "up" : "down"}>{signedPct(change)}</span> <span className="badge">{quote.live ? "Live quote" : "Sample quote"}</span></p>
-        <Why {...explainMetric(quote.live ? "live" : "sample")} />
-        <Why {...move} />
-        <p className="muted">{company.plain}</p>
+        <p className="price num">{money(quote.price, 2)} <span className={change >= 0 ? "up" : "down"}>{signedPct(change)}</span></p>
+        <p className="muted">{cleanCopy(move.line)}</p>
       </header>
-      <section className="panel">
-        <Disclosure
-          takeaway={move.line}
-          meansForYou={move.meansForYou}
-          label="Why the number moved"
-        >
-          <p>{move.detail}</p>
-          <p>Market cap {compact(company.marketCap)} · HQ {company.hq}</p>
-          <Why {...explainMetric("pe")} />
-          <p className="num">P/E {company.pe ?? "n/a"}</p>
-          <Why {...explainMetric("dividend")} />
-          <p className="num">Dividend yield {(company.dividendYield * 100).toFixed(1)}%</p>
-          {beta ? <Why {...explainMetric("beta")} /> : null}
-          {beta ? <p>Computed betas: {Object.entries(beta).filter(([, value]) => Math.abs(value) >= 0.15).map(([factor, value]) => `${factor} ${value.toFixed(2)}`).join(", ") || "none above the noise floor"}.</p> : null}
-        </Disclosure>
+
+      <section className="panel chart-panel">
         <CandleChart bars={bars} ma={sma(bars.map((bar) => bar.close), 20)} />
+        <div className="stats">
+          <div><span className="faint small">Market cap</span><strong className="num">{compact(company.marketCap)}</strong></div>
+          <div><span className="faint small">P/E</span><strong className="num">{company.pe ? company.pe.toFixed(1) : "—"}</strong></div>
+          <div><span className="faint small">Dividend</span><strong className="num">{company.dividendYield ? `${(company.dividendYield * 100).toFixed(1)}%` : "—"}</strong></div>
+        </div>
       </section>
-      <section className="panel">
-        <h2>Impact timeline</h2>
-        {chains.map((chain) => (
-          <div key={chain.storyId} style={{ marginTop: 10 }}>
-            <Disclosure takeaway={chain.takeaway} meansForYou={chain.meansForYou} label="See the chain">
-              <GlossaryText text={chain.detail} />
-            </Disclosure>
+
+      {holding ? (
+        <section className="panel">
+          <h2>Your position</h2>
+          <div className="stats">
+            <div><span className="faint small">Shares</span><strong className="num">{holding.shares}</strong></div>
+            <div><span className="faint small">Value</span><strong className="num">{money(holding.value)}</strong></div>
+            <div><span className="faint small">Today</span><strong className={`num ${holding.day >= 0 ? "up" : "down"}`}>{signedDollars(holding.day)}</strong></div>
           </div>
-        ))}
-        {world.predictions.filter((row) => row.ticker === ticker).map((row) => (
-          <p key={row.madeOn + row.story} className="muted">{row.madeOn}: called {row.direction} on “{row.story}”. Next day {row.return1d === null ? "n/a" : signedPct(row.return1d)}.</p>
-        ))}
-      </section>
-      <section className="panel">
-        <h2>Company news</h2>
-        {news.map((story) => {
-          const blurb = displaySummary(story.headline, story.takeaway, story.live ? "Finnhub" : "the brief");
-          const show = blurb !== story.headline;
-          return <p key={story.id}><span className="badge">{story.live ? "Live" : "Sample"}</span> <strong>{story.headline}</strong>{show ? ` — ${blurb}` : null}</p>;
-        })}
-      </section>
-      <section className="panel">
-        <h2>Filings and earnings</h2>
-        {filings.map((filing) => {
-          const label = filingLabel(filing.form, filing.filedAt);
-          const extra = filing.title && !filingTitleIsRedundant(filing.form, filing.title) && filing.title !== label ? filing.title : "";
-          const note = filing.summary === "Live Finnhub filing." ? "" : filing.summary;
-          return (
-            <p key={`${filing.form}-${filing.filedAt}`} className="filing-line">
-              <span className="badge">{filing.live ? "Live" : "Sample"}</span>
-              <span>{label}{extra ? ` — ${extra}` : ""}{note ? `. ${note}` : ""}</span>
-            </p>
-          );
-        })}
-        {earnings.map((event) => (
-          <div key={event.ticker + event.when}>
-            <Why {...explainMetric(event.when ? "earnings" : "unannounced")} />
-            <p>{event.when || "No date announced"}: {event.status}. Estimate {event.epsEstimate ?? "n/a"}. {event.summary}</p>
+        </section>
+      ) : null}
+
+      {chains.length ? (
+        <section className="grid" aria-labelledby="news-reach">
+          <h2 id="news-reach">How today&apos;s news reaches {ticker}</h2>
+          <div className="list">
+            {chains.slice(0, 4).map((chain, index, list) => {
+              const chip = holdingChips([chain])[0];
+              // Several stories often share one mechanism ("Greater China is a large piece of Apple's sales"); say it once.
+              const mechanism = isGenericLine(chain.mechanism) ? "" : cleanCopy(chain.mechanism);
+              const repeat = list.slice(0, index).some((other) => cleanCopy(other.mechanism) === mechanism);
+              return (
+                <Link key={chain.storyId} className="list-row link-row" href={`/story/${encodeURIComponent(chain.storyId)}`}>
+                  <span style={{ minWidth: 0 }}>
+                    <span className="row-title clamp-2">{chain.headline}</span>
+                    {mechanism && !repeat ? <span className="row-sub clamp-2">{mechanism}</span> : null}
+                  </span>
+                  {chip ? <span className={`num small nowrap ${chip.dollar >= 0 ? "up" : "down"}`}>{signedDollars(chip.dollar)}</span> : <span className="chev" aria-hidden="true">›</span>}
+                </Link>
+              );
+            })}
           </div>
-        ))}
+        </section>
+      ) : null}
+
+      {feedNews.length || liveNews.length ? (
+        <section className="grid" aria-labelledby="company-news">
+          <h2 id="company-news">News</h2>
+          <div className="list">
+            {[...feedNews, ...liveNews].slice(0, 8).map((story) => (
+              <StoryRow key={story.id} story={story} href={`/story/${encodeURIComponent(story.id)}?t=${ticker}`} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="panel">
+        <h2>About</h2>
+        <p className="muted">{company.plain}</p>
+        {next ? <p className="small"><strong>Next earnings:</strong> {next.when || "date not announced"}{next.epsEstimate ? ` · EPS est. ${next.epsEstimate}` : ""}</p> : null}
+        {filings.length ? (
+          <details className="more">
+            <summary>Recent filings</summary>
+            {filings.map((filing) => {
+              const label = filingLabel(filing.form, filing.filedAt);
+              const extra = filing.title && !filingTitleIsRedundant(filing.form, filing.title) && filing.title !== label ? ` — ${filing.title}` : "";
+              return filing.url ? (
+                <p key={`${filing.form}-${filing.filedAt}`}><a href={filing.url} target="_blank" rel="noopener noreferrer">{label}{extra}</a></p>
+              ) : (
+                <p key={`${filing.form}-${filing.filedAt}`}>{label}{extra}</p>
+              );
+            })}
+          </details>
+        ) : null}
+        {record.length ? (
+          <details className="more">
+            <summary>Ticq&apos;s track record on {ticker}</summary>
+            {record.map((row) => (
+              <p key={row.madeOn + row.story} className="small">{row.madeOn}: leaned {row.direction} on “{row.story}”. Next day {row.return1d === null ? "n/a" : signedPct(row.return1d)}.</p>
+            ))}
+          </details>
+        ) : null}
       </section>
     </div>
   );

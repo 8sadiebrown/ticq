@@ -1,3 +1,4 @@
+import { isGenericLine } from "../copy";
 import type { FactorId } from "./impact";
 import { money } from "../format";
 
@@ -41,7 +42,6 @@ export type Why = {
   meansForYou: string;
 };
 
-const CAVEAT = "This is a possible path, not a promise and not a recommendation to buy or sell.";
 const INDIRECT_CAP = 4;
 const EXPOSURE_FLOOR = 0.2;
 
@@ -111,7 +111,8 @@ export function businessScore(input: { text: string; category?: string; source?:
 
 export function isBusinessStory(input: { text: string; category?: string; source?: string }): boolean {
   const score = businessScore(input);
-  if (NON_BUSINESS.test(input.text) && score < 4) return false;
+  // A crime or sports headline only counts when its own words are about money, not because of who published it.
+  if (NON_BUSINESS.test(input.text) && (score < 4 || count(input.text, FINANCE_WORD) === 0)) return false;
   if (/crime|sport|entertainment/i.test(input.category ?? "") && score < 4) return false;
   return score >= 2;
 }
@@ -176,12 +177,17 @@ function mechanism(company: ExposureCompany, theme: ThemeId | null, driverUp: bo
       ? "Higher rates make future growth worth less today, which often weighs on fast-growing tech stocks."
       : "Lower rates can make future growth worth more today, which often helps fast-growing tech stocks.";
   }
-  if (theme === "china") return `${who} sells into China, so ${driverUp ? "stronger" : "softer"} demand there can ${stockUp ? "help" : "hurt"} its sales.`;
+  // When the stock leans the other way from the driver, a "softer demand can help" sentence contradicts itself; say it plainly.
+  if (theme === "china") return driverUp === stockUp
+    ? `${who} sells into China, so ${driverUp ? "stronger" : "softer"} demand there can ${stockUp ? "help" : "hurt"} its sales.`
+    : `${who} sells into China, so this news can ${stockUp ? "help" : "weigh on"} its sales there.`;
   if (theme === "usd") return `A ${driverUp ? "stronger" : "weaker"} dollar can change what ${who}'s overseas sales are worth in dollars.`;
   if (theme === "inflation") return `Inflation can change ${who}'s costs, so a ${driverUp ? "hot" : "cool"} print can ${stockUp ? "help" : "squeeze"} its margin.`;
   if (theme === "chips" || theme === "supply") return `${who} designs or depends on chips, so a ${driverUp ? "tighter" : "easier"} supply can ${stockUp ? "support" : "delay"} its sales.`;
   if (theme === "trade") return `Tariffs can change ${who}'s costs or customers, so this can ${stockUp ? "help" : "hurt"} the business.`;
-  if (theme === "jobs" || theme === "consumer") return `${who} depends on people spending, so a ${driverUp ? "firmer" : "softer"} consumer can ${stockUp ? "help" : "hurt"} sales.`;
+  if (theme === "jobs" || theme === "consumer") return driverUp === stockUp
+    ? `${who} depends on people spending, so a ${driverUp ? "firmer" : "softer"} consumer can ${stockUp ? "help" : "hurt"} sales.`
+    : `${who} depends on people spending, so this news can ${stockUp ? "help" : "weigh on"} its sales.`;
   if (theme === "housing") return `Housing and mortgages can reach ${who}, so this can ${stockUp ? "help" : "hurt"} that business.`;
   if (theme === "shipping") return `Shipping disruptions can change ${who}'s costs, so this can ${stockUp ? "help" : "squeeze"} the business.`;
   if (theme === "regulation") return `A regulatory action can change the rules ${who} operates under, which can ${stockUp ? "ease" : "add"} pressure.`;
@@ -191,8 +197,8 @@ function mechanism(company: ExposureCompany, theme: ThemeId | null, driverUp: bo
       : "Apple makes most of its money from the iPhone and services, so a weaker outlook can mean that engine is slowing.";
   }
   return stockUp
-    ? `${who} makes money from ${company.industry || company.sector || "its business"}, so stronger company news can lift what it expects to earn.`
-    : `${who} makes money from ${company.industry || company.sector || "its business"}, so weaker company news can lean against what it expects to earn.`;
+    ? `${who} makes money from ${(company.industry || company.sector || "its business").toLowerCase()}, so stronger company news can lift what it expects to earn.`
+    : `${who} makes money from ${(company.industry || company.sector || "its business").toLowerCase()}, so weaker company news can lean against what it expects to earn.`;
 }
 
 type Exposure = { ticker: string; weight: number; sign: number };
@@ -240,7 +246,7 @@ export function linkHeadline(text: string, companies: ExposureCompany[], meta?: 
     const driverUp = theme?.driverUp ?? tone === "positive";
     const exposure = theme ? exposures(theme, [company])[0] : undefined;
     const stockUp = exposure ? (exposure.sign > 0 ? driverUp : !driverUp) : tone === "positive";
-    links.push(buildLink(company, "direct", theme ?? null, driverUp, stockUp, 5, `${product.label} is ${shortName(company.name)}'s product. ${CAVEAT}`));
+    links.push(buildLink(company, "direct", theme ?? null, driverUp, stockUp, 5, `${product.label} is ${shortName(company.name)}'s product.`));
   }
   for (const company of companies) {
     if (seen.has(company.ticker)) continue;
@@ -252,7 +258,7 @@ export function linkHeadline(text: string, companies: ExposureCompany[], meta?: 
     const driverUp = theme?.driverUp ?? tone === "positive";
     const exposure = theme ? exposures(theme, [company])[0] : undefined;
     const stockUp = exposure ? (exposure.sign > 0 ? driverUp : !driverUp) : tone === "positive";
-    links.push(buildLink(company, "direct", theme, driverUp, stockUp, 4 + (theme?.strength ?? 0), CAVEAT));
+    links.push(buildLink(company, "direct", theme, driverUp, stockUp, 4 + (theme?.strength ?? 0), ""));
   }
   const indirect: NewsLink[] = [];
   for (const theme of matchThemes(clean)) {
@@ -261,7 +267,7 @@ export function linkHeadline(text: string, companies: ExposureCompany[], meta?: 
       const company = byTicker.get(exposure.ticker);
       if (!company) continue;
       const stockUp = exposure.sign > 0 ? theme.driverUp : !theme.driverUp;
-      indirect.push(buildLink(company, "indirect", theme, theme.driverUp, stockUp, exposure.weight * theme.strength, CAVEAT));
+      indirect.push(buildLink(company, "indirect", theme, theme.driverUp, stockUp, exposure.weight * theme.strength, ""));
     }
   }
   indirect.sort((a, b) => b.strength - a.strength);
@@ -293,8 +299,9 @@ function buildLink(
     theme: theme?.id ?? null,
     strength,
     line,
-    detail: `${line} ${detail}`,
-    meansForYou: "This is how the story can reach the business. The shares can still do something else, and this is not a recommendation to trade.",
+    // Detail only carries what the line does not already say.
+    detail: detail && detail.trim() !== line.trim() ? detail.trim() : "",
+    meansForYou: "",
   };
 }
 
@@ -374,53 +381,46 @@ export function explainTickerMove(input: {
   earningsSoon?: boolean;
 }): Why {
   let best: NewsLink | null = null;
-  let headline = "";
   for (const story of input.stories) {
     const link = linksForStory(story, input.companies).find((item) => item.ticker === input.ticker);
-    if (link && (!best || link.strength > best.strength)) {
-      best = link;
-      headline = story.headline;
-    }
+    // "X makes money from Y" explains nothing about today, so it never wins over the sector or market fallback.
+    if (link && !isGenericLine(link.line) && (!best || link.strength > best.strength)) best = link;
   }
   if (best) {
     const opposite = contradicts(best.direction, input.changePct, input.day);
-    const amount = input.day !== undefined ? ` ${signedDollars(input.day)}` : "";
-    const tag = storyPhrase(best.theme, headline);
-    const oppositeLine = opposite ? " The shares moved opposite to what the story suggests, so something else is likely driving it." : "";
+    const oppositeLine = opposite ? " But it moved opposite to what the story suggests." : "";
     return {
-      line: `${input.ticker}${amount} · ${tag}: ${best.line}${oppositeLine}`,
+      line: `${best.line}${oppositeLine}`,
       detail: best.detail,
-      meansForYou: opposite
-        ? "The story still describes a real cost or revenue path. Today's price did not follow it, so another driver is likely in the mix."
-        : best.meansForYou,
+      meansForYou: "",
     };
   }
   if (input.sectorChange !== undefined && Math.abs(input.sectorChange) >= 0.008 && input.sectorName) {
     const up = input.sectorChange >= 0;
     return {
       line: `The ${input.sectorName} group is ${up ? "up" : "down"} today, so ${shortName(input.name)} can lean with that group.`,
-      detail: `No single story names ${input.name}. The sector move is ${(input.sectorChange * 100).toFixed(1)}%. ${CAVEAT}`,
-      meansForYou: "A sector move can carry a stock along. It often is not the whole reason.",
+      detail: `No single story names ${input.name}. The sector move is ${(input.sectorChange * 100).toFixed(1)}%.`,
+      meansForYou: "",
     };
   }
   if (input.marketChange !== undefined && Math.abs(input.marketChange) >= 0.004 && Math.sign(input.marketChange) === Math.sign(input.changePct || input.marketChange)) {
     return {
       line: "The broad market is moving the same way, so this can be a market-wide day rather than a company story.",
-      detail: `The index move is ${(input.marketChange * 100).toFixed(1)}%. ${CAVEAT}`,
-      meansForYou: "On a market-wide day, one stock often rhymes with the index. That rhyme can break.",
+      detail: `The index move is ${(input.marketChange * 100).toFixed(1)}%.`,
+      meansForYou: "",
     };
   }
   if (input.earningsSoon) {
     return {
       line: "Earnings are close, so the shares can move on the upcoming report as much as on today's headlines.",
-      detail: `${input.name} has a report on the calendar. ${CAVEAT}`,
-      meansForYou: "An earnings date can make the price jumpier. It is not a forecast of the result.",
+      detail: "",
+      meansForYou: "",
     };
   }
   return {
     line: NO_DRIVER,
-    detail: `${input.name} moved ${input.changePct >= 0 ? "up" : "down"} ${Math.abs(input.changePct * 100).toFixed(1)}%, and none of today's themes line up cleanly. ${CAVEAT}`,
-    meansForYou: "When Ticq cannot see a cause, it says so instead of inventing one.",
+    detail: "",
+    meansForYou: "",
   };
 }
 
@@ -564,41 +564,41 @@ export function explainMarketMove(group: string, name: string, changePct: number
       line: changePct >= 0
         ? "Energy producers often lean up when oil rises, and airlines can lean down because fuel is a cost."
         : "Cheaper oil can help airlines on fuel costs, and it can lean against producers.",
-      detail: `${name} is ${way} ${(Math.abs(changePct) * 100).toFixed(1)}% in this sample snapshot. ${CAVEAT}`,
+      detail: `${name} is ${way} ${(Math.abs(changePct) * 100).toFixed(1)}% in this sample snapshot.`,
       meansForYou: "If you hold an airline or an oil producer, this is often the theme that connects them.",
     };
   }
   if (group === "Yields" || /yield|10y|treasury/i.test(name)) {
     return {
       line: "Yields often matter for banks, which can earn more when rates are high, and for growth stocks, which can lean the other way.",
-      detail: `${name} is ${way}. ${CAVEAT}`,
+      detail: `${name} is ${way}.`,
       meansForYou: "A yield move is a rates story. It can reach more than one kind of stock.",
     };
   }
   if (group === "FX" || /dollar|dxy/i.test(name)) {
     return {
       line: "A stronger dollar can shrink overseas profits once they are counted in dollars, and a weaker dollar can do the reverse.",
-      detail: `${name} is ${way}. ${CAVEAT}`,
+      detail: `${name} is ${way}.`,
       meansForYou: "Global brands you hold can care about this even when the headline is not about them.",
     };
   }
   if (group === "Indexes") {
     return {
       line: "A broad index often moves funds and the stocks inside it together.",
-      detail: `${name} is ${way} ${(Math.abs(changePct) * 100).toFixed(1)}%. ${CAVEAT}`,
+      detail: `${name} is ${way} ${(Math.abs(changePct) * 100).toFixed(1)}%.`,
       meansForYou: "If your stocks rhyme with the index today, the cause can be the market, not a company story.",
     };
   }
   if (group === "Crypto") {
     return {
       line: "Crypto often trades on its own mood. It can rhyme with speculative stocks, and it often does not.",
-      detail: `${name} is ${way}. ${CAVEAT}`,
+      detail: `${name} is ${way}.`,
       meansForYou: "Do not assume a bitcoin move explains a stock you hold.",
     };
   }
   return {
     line: "This quote is market backdrop. It can matter when a stock you hold is tied to the same theme.",
-    detail: `${name} is ${way}. ${CAVEAT}`,
+    detail: `${name} is ${way}.`,
     meansForYou: "Use it as context. It is not a reason by itself to trade.",
   };
 }
@@ -632,4 +632,33 @@ export function explainCalendarItem(title: string, category: string): Why {
     detail: title,
     meansForYou: "Read who is exposed before assuming your whole portfolio cares.",
   };
+}
+
+/** One cause-and-effect sentence per theme, used when a live headline arrives without its own summary. */
+const THEME_EXPLAINER: Record<ThemeId, string> = {
+  oil: "Oil feeds into fuel costs, so moves here tend to squeeze or help airlines and push energy producers the other way.",
+  rates: "Interest-rate news changes borrowing costs, which usually matters most for banks and fast-growing tech.",
+  inflation: "Inflation data shapes the Fed's next rate move, and that ripples through most stocks.",
+  jobs: "Jobs data shows how much room people have to spend, and it guides the Fed on rates.",
+  trade: "Tariff and trade news changes costs for companies that import parts or sell abroad.",
+  china: "China is a big market for many US brands, so demand there can show up in their sales.",
+  consumer: "Consumer spending drives sales for retailers, restaurants and big brands.",
+  chips: "Chip supply sets how fast phones, PCs and AI servers can ship.",
+  housing: "Housing and mortgage news reaches banks, builders and home-related retailers.",
+  usd: "A stronger dollar shrinks what US companies earn abroad once it is counted in dollars; a weaker one does the reverse.",
+  regulation: "A regulatory move can change the rules a company operates under, and with them its costs or growth.",
+  supply: "Supply-chain strain can delay products and raise costs for companies that depend on those parts.",
+  shipping: "Shipping disruptions raise costs and slow deliveries for companies that move goods by sea.",
+};
+
+/**
+ * Ticq's own one-line explanation for a headline that has no summary: the specific company link when the
+ * story names one, otherwise the theme's cause and effect, otherwise nothing (the headline stands alone).
+ */
+export function storyExplainer(text: string, links: NewsLink[], meta?: { category?: string; source?: string }): string {
+  // A company link counts only when it has a real mechanism (a theme); "X makes money from Y" is filler.
+  const direct = links.find((link) => link.kind === "direct" && link.theme);
+  if (direct?.line) return direct.line;
+  const theme = isBusinessStory({ text, category: meta?.category, source: meta?.source }) ? matchThemes(scrubFalseNames(text))[0] : undefined;
+  return theme ? THEME_EXPLAINER[theme.id] : "";
 }

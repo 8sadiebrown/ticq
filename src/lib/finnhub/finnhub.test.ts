@@ -136,8 +136,8 @@ describe("Finnhub mapping", () => {
   });
 
   it("does not repeat a headline as its summary", () => {
-    expect(displaySummary("Apple raises guidance", "Apple raises guidance", "Reuters")).toBe("Live from Reuters. No separate summary was published.");
-    expect(displaySummary("Apple raises guidance", "The iPhone maker lifted its outlook.", "Reuters")).toBe("The iPhone maker lifted its outlook.");
+    expect(displaySummary("Apple raises guidance", "Apple raises guidance")).toBe("");
+    expect(displaySummary("Apple raises guidance", "The iPhone maker lifted its outlook.")).toBe("The iPhone maker lifted its outlook.");
   });
 
   it("formats a filing once and looks about 90 days ahead for earnings", () => {
