@@ -4,6 +4,8 @@
 
 A tick is the smallest move a stock's price can make. Ticq explains what moves your stocks: a 7am brief in your time zone, a portfolio that can be practice money, real holdings, or both, and a news impact engine that draws the path from a headline to a position.
 
+**Live demo: https://ticq.vercel.app** (tap **Open the demo**). Quotes and headlines are live from Finnhub; charts and the macro snapshot are sample data.
+
 <p align="center">
   <img src="docs/screenshots/brief_phone_light.png" alt="Ticq 7am Brief on a phone" width="220">
   <img src="docs/screenshots/explain_brief_chip_phone.png" alt="A story with direct and indirect impact chips, expanded to a plain-English explanation" width="220">
@@ -164,7 +166,7 @@ Import this repository (`https://github.com/8sadiebrown/ticq`, default branch `m
 | `AUTH_SECRET` | Yes, in production | Signs the session cookie. |
 | `CRON_SECRET` | Yes, in production | Bearer token for `GET /api/cron/tick`. |
 
-`vercel.json` asks Vercel to call `/api/cron/tick` every 15 minutes. That schedule needs a paid Vercel plan. The Hobby plan only runs Cron once a day, so `*/15 * * * *` will not fire there. On Hobby, use a free external scheduler (for example [cron-job.org](https://cron-job.org)) to `GET https://<your-app>/api/cron/tick` every 15 minutes with the header `Authorization: Bearer <CRON_SECRET>`. The route rejects the call when that header does not match.
+`vercel.json` currently asks Vercel to call `/api/cron/tick` once a day (11:00 UTC), which the free Hobby plan allows. The app is built for a tick every 15 minutes; that schedule (`*/15 * * * *`) needs a paid Vercel plan. The Hobby plan only runs Cron once a day, so `*/15 * * * *` will not fire there. On Hobby, use a free external scheduler (for example [cron-job.org](https://cron-job.org)) to `GET https://<your-app>/api/cron/tick` every 15 minutes with the header `Authorization: Bearer <CRON_SECRET>`. The route rejects the call when that header does not match.
 
 Push, email, and other optional keys are in the table above. The app still boots without them.
 
