@@ -6,7 +6,8 @@ import { bootstrap } from "@/lib/seed";
 import { loadWorld } from "@/lib/world";
 import type { UserRecord } from "@/lib/auth";
 import { runBriefAudioTick } from "@/lib/tts/brief-audio";
-import { runSummaryTick } from "@/lib/summaries/store";
+import { runAiSummaryTick, runSummaryTick, type AiTickResult } from "@/lib/summaries/store";
+import { refreshFeeds, subscribedSourcesAnyone } from "@/lib/premium";
 
 // Making the daily audio waits on ElevenLabs, so give the tick room.
 export const maxDuration = 60;
@@ -108,12 +109,25 @@ export async function GET(request: Request) {
       console.error(`tick failed for user ${user.id}`, error);
     }
   }
-  // Article summaries for headlines that arrived without one (bounded; never throws).
-  let summaries = { checked: 0, fetched: 0, found: 0 };
+  // Article summaries and real article links for headlines (bounded; never throws), with the subscribed
+  // publishers' public headline feeds refreshed alongside.
+  let summaries: Awaited<ReturnType<typeof runSummaryTick>> = { checked: 0, fetched: 0, found: 0 };
+  let feeds = { refreshed: 0, items: 0 };
+  await Promise.all([
+    runSummaryTick({ budget: 8, deadlineMs: 12_000, linkBudget: 12, linkDeadlineMs: 8_000 })
+      .then((value) => { summaries = value; })
+      .catch((error) => console.error("summary tick failed", error)),
+    subscribedSourcesAnyone()
+      .then((ids) => refreshFeeds(ids, { deadlineMs: 10_000 }))
+      .then((value) => { feeds = value; })
+      .catch((error) => console.error("feed refresh failed", error)),
+  ]);
+  // Optional Gemini rewrite of extracted summaries (no-op without GEMINI_API_KEY).
+  let ai: AiTickResult | { enabled: boolean; skipped: string } = { enabled: false, skipped: "error" };
   try {
-    summaries = await runSummaryTick({ budget: 10, deadlineMs: 15_000 });
+    ai = await runAiSummaryTick({ calls: 2, deadlineMs: 15_000 });
   } catch (error) {
-    console.error("summary tick failed", error);
+    console.error("ai summary tick failed", error);
   }
   // One shared MP3 for the day's brief. Does nothing unless TTS_ENABLED=true and it is the morning window.
   let audio: { status: string } = { status: "off" };
@@ -123,5 +137,5 @@ export async function GET(request: Request) {
     console.error("brief audio tick failed", error);
     audio = { status: "error" };
   }
-  return Response.json({ ok: true, delivered, audio: audio.status, summaries });
+  return Response.json({ ok: true, delivered, audio: audio.status, summaries, feeds, ai });
 }

@@ -3,6 +3,7 @@ import { get, migrate, run } from "./db";
 import { recoverBetas, type FactorId } from "./engine/impact";
 import { buildWeeklyRecap } from "./engine/portfolio";
 import { hashPassword } from "./passwords";
+import { finishLots } from "./lots-store";
 import { io } from "next/cache";
 import { localDateKeyInZone, zonedParts } from "./engine/time";
 
@@ -42,6 +43,7 @@ async function seed(): Promise<void> {
   const existing = await get<{ n: number }>("select count(*) as n from meta where key = 'asof'");
   if (existing && Number(existing.n) > 0) {
     await run("update users set timezone = ? where id = ? and timezone = ?", ["America/New_York", "user_demo", "Asia/Tokyo"]);
+    await finishLots();
     return;
   }
   try {
@@ -411,6 +413,7 @@ async function seed(): Promise<void> {
       await run("insert or ignore into documents (kind, id, payload) values (?, ?, ?)", ["sector", name, JSON.stringify({ name, changePct, demo: true })]);
     }
     await run("insert or ignore into meta (key, value) values (?, ?)", ["asof", now.toISOString()]);
+    await finishLots();
   } catch (error) {
     console.error(error);
     throw error;

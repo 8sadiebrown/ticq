@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { after } from "next/server";
-import { ensureSummaries, readSummaries } from "@/lib/summaries/store";
+import { ensureLinks, ensureSummaries, readSummaries } from "@/lib/summaries/store";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -51,6 +51,8 @@ async function Body({ params }: { params: Promise<{ ticker: string }> }) {
   const liveNews = newsToStories(rawNews, await readSummaries(rawNews.map((item) => item.id))).filter((story) => !feedNews.some((item) => item.id === story.id));
   // Missing summaries are fetched after the page is sent, never while it renders.
   after(() => ensureSummaries(liveNews.filter((story) => !story.summary).map((story) => ({ ...story, summary: rawNews.find((item) => item.id === story.id)?.summary ?? "" })), { budget: 4, deadlineMs: 20_000 }).catch(() => undefined));
+  // Real article links for "Read full article" (Finnhub's company links are redirect pages).
+  after(() => ensureLinks(liveNews.map((story) => ({ id: story.id, url: story.url, headline: story.headline, source: story.source })), { budget: 6, deadlineMs: 15_000 }).catch(() => undefined));
   const filings = [
     ...(liveCompany?.filings ?? []),
     ...world.filings.filter((filing) => filing.ticker === ticker),

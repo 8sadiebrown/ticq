@@ -5,15 +5,16 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { all, get, run } from "./db";
+import { get, run } from "./db";
 import { cookieOptions, SESSION_COOKIE, signSession } from "./session";
 import { hashPassword, verifyPassword } from "./passwords";
-import { applyTrade, parseHoldingsCsv, upsertHolding } from "./engine/portfolio";
+import { parseLotsCsv, readLotDraft } from "./engine/lots";
+import { findUserLot, recomputePosition, writeLot } from "./lots-store";
+import { refreshFeeds, setSubscriptions } from "./premium";
 import { badgesFor, generateDailyQuiz, nextStreak, scoreQuiz } from "./engine/market";
 import { bootstrap } from "./seed";
-import { resolveTimeZone } from "./engine/time";
+import { localDateKeyInZone, resolveTimeZone } from "./engine/time";
 import { currentUser } from "./auth";
-import type { BookState } from "./engine/types";
 import type { QuizStory } from "./engine/market";
 
 async function refresh() {
@@ -108,7 +109,8 @@ export async function completeOnboarding(input: {
 }) {
   const user = await currentUser();
   if (!user) redirect("/login");
-  const practice = input.practice || (!input.practice && !input.real);
+  // Practice starts only when chosen; without a portfolio the brief leads with market essentials instead.
+  const practice = input.practice;
   const real = input.real;
   await run(
     "update users set timezone = ?, experience = ?, regions = ?, sectors = ?, use_practice = ?, use_real = ?, portfolio_view = ?, onboarding_complete = 1 where id = ?",
@@ -119,7 +121,7 @@ export async function completeOnboarding(input: {
       JSON.stringify(input.sectors),
       practice ? 1 : 0,
       real ? 1 : 0,
-      practice && real ? "combined" : practice ? "practice" : "real",
+      practice && real ? "combined" : practice ? "practice" : real ? "real" : "combined",
       user.id,
     ],
   );
@@ -192,99 +194,127 @@ export async function setView(view: string) {
   await refresh();
 }
 
-export async function trade(formData: FormData) {
-  const user = await currentUser();
-  if (!user) redirect("/login");
-  const portfolio = await get<{ id: string; cash: number }>("select id, cash from portfolios where user_id = ? and kind = 'practice'", [user.id]);
-  if (!portfolio) redirect("/portfolio?book=practice&error=nobook");
-  const positions = await all<{ ticker: string; shares: number; avg_cost: number; opened_at: string | null }>(
-    "select ticker, shares, avg_cost, opened_at from positions where portfolio_id = ?",
-    [portfolio.id],
-  );
-  const book: BookState = {
-    kind: "practice",
-    cash: Number(portfolio.cash),
-    positions: positions.map((position) => ({
-      ticker: position.ticker,
-      shares: Number(position.shares),
-      avgCost: Number(position.avg_cost),
-      book: "practice" as const,
-      openedAt: position.opened_at ?? undefined,
-    })),
-  };
-  const result = applyTrade(book, {
-    side: String(formData.get("side")) === "sell" ? "sell" : "buy",
-    ticker: String(formData.get("ticker") || ""),
-    shares: Number(formData.get("shares")),
-    price: Number(formData.get("price")),
-    at: new Date().toISOString(),
-  });
-  if (!result.ok) redirect(`/portfolio?book=practice&error=${encodeURIComponent(result.error)}`);
-  await run("update portfolios set cash = ? where id = ?", [result.book.cash, portfolio.id]);
-  await run("delete from positions where portfolio_id = ?", [portfolio.id]);
-  for (const position of result.book.positions) {
-    await run("insert into positions (id, portfolio_id, ticker, shares, avg_cost, opened_at) values (?, ?, ?, ?, ?, ?)", [
-      randomUUID(),
-      portfolio.id,
-      position.ticker,
-      position.shares,
-      position.avgCost,
-      position.openedAt ?? new Date().toISOString().slice(0, 10),
-    ]);
-  }
-  await run("insert into trades (id, portfolio_id, ticker, side, shares, price, at) values (?, ?, ?, ?, ?, ?, ?)", [
-    randomUUID(),
-    portfolio.id,
-    String(formData.get("ticker") || "").toUpperCase(),
-    String(formData.get("side")),
-    Number(formData.get("shares")),
-    Number(formData.get("price")),
-    new Date().toISOString(),
-  ]);
-  await refresh();
-  redirect("/portfolio?book=practice");
+function todayIn(zone: string): string {
+  return localDateKeyInZone(new Date(), resolveTimeZone(zone));
 }
 
+async function bookFor(userId: string, kind: "practice" | "real") {
+  return get<{ id: string; cash: number }>("select id, cash from portfolios where user_id = ? and kind = ?", [userId, kind]);
+}
+
+/** Back to the portfolio, keeping the reader's saved view unless it would hide the book just changed. */
+function portfolioUrl(kind: string, extra = "", view?: string) {
+  const keep = view === "combined" || view === kind;
+  return `/portfolio?${keep ? "v=1" : `book=${kind}`}${extra}`;
+}
+
+/** Starts the $10,000 practice portfolio (or turns an existing one back on). */
+export async function startPractice() {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  if (!(await bookFor(user.id, "practice"))) {
+    await run("insert into portfolios (id, user_id, kind, cash) values (?, ?, 'practice', 10000)", [randomUUID(), user.id]);
+  }
+  const view = user.use_real ? "combined" : "practice";
+  await run("update users set use_practice = 1, portfolio_view = ? where id = ?", [view, user.id]);
+  await refresh();
+  redirect(portfolioUrl("practice"));
+}
+
+/** Adds one buy or sell to the real or practice book. */
+export async function addLot(formData: FormData) {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  const kind = String(formData.get("book")) === "practice" ? "practice" : "real";
+  const read = readLotDraft(Object.fromEntries(formData.entries()), todayIn(user.timezone));
+  if (!read.ok) redirect(portfolioUrl(kind, `&error=${encodeURIComponent(read.error)}#add`, user.portfolio_view));
+  let book = await bookFor(user.id, kind);
+  if (!book) {
+    if (kind === "practice") redirect(portfolioUrl(kind, `&error=${encodeURIComponent("Start the practice portfolio first.")}`, user.portfolio_view));
+    const id = randomUUID();
+    await run("insert into portfolios (id, user_id, kind, cash) values (?, ?, 'real', 0)", [id, user.id]);
+    book = { id, cash: 0 };
+  }
+  if (kind === "real" && !user.use_real) await run("update users set use_real = 1, portfolio_view = ? where id = ?", [user.use_practice ? "combined" : "real", user.id]);
+  const result = await writeLot({ portfolioId: book.id, kind, cash: Number(book.cash), before: null, after: read.draft });
+  if (!result.ok) redirect(portfolioUrl(kind, `&error=${encodeURIComponent(result.error)}#add`, user.portfolio_view));
+  await refresh();
+  redirect(portfolioUrl(kind, `&open=${read.draft.ticker}`, user.portfolio_view));
+}
+
+export async function updateLot(formData: FormData) {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  const found = await findUserLot(user.id, String(formData.get("id") || ""));
+  if (!found) redirect("/portfolio");
+  const read = readLotDraft({ ...Object.fromEntries(formData.entries()), ticker: found.lot.ticker }, todayIn(user.timezone));
+  if (!read.ok) redirect(portfolioUrl(found.kind, `&open=${found.lot.ticker}&error=${encodeURIComponent(read.error)}`, user.portfolio_view));
+  const result = await writeLot({ portfolioId: found.portfolioId, kind: found.kind, cash: found.cash, before: found.lot, after: read.draft });
+  if (!result.ok) redirect(portfolioUrl(found.kind, `&open=${found.lot.ticker}&error=${encodeURIComponent(result.error)}`, user.portfolio_view));
+  await refresh();
+  redirect(portfolioUrl(found.kind, `&open=${found.lot.ticker}`, user.portfolio_view));
+}
+
+export async function deleteLot(formData: FormData) {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  const found = await findUserLot(user.id, String(formData.get("id") || ""));
+  if (!found) redirect("/portfolio");
+  const result = await writeLot({ portfolioId: found.portfolioId, kind: found.kind, cash: found.cash, before: found.lot, after: null });
+  if (!result.ok) redirect(portfolioUrl(found.kind, `&open=${found.lot.ticker}&error=${encodeURIComponent(result.error)}`, user.portfolio_view));
+  await refresh();
+  redirect(portfolioUrl(found.kind, `&open=${found.lot.ticker}`, user.portfolio_view));
+}
+
+/** Practice buy/sell at today's price: logged as a transaction like any other. */
+export async function trade(formData: FormData) {
+  formData.set("book", "practice");
+  if (!formData.get("at")) formData.set("at", "");
+  return addLot(formData);
+}
+
+/**
+ * CSV import into the real book. Holdings format (ticker, shares, cost_basis, purchase_date) sets each listed
+ * ticker to one starting buy, replacing that ticker's transactions; transactions format (date, ticker, side,
+ * shares, price, fees) adds each row as a transaction, skipping exact duplicates.
+ */
 export async function importHoldings(formData: FormData) {
   const user = await currentUser();
   if (!user) redirect("/login");
-  const parsed = parseHoldingsCsv(String(formData.get("csv") || ""));
-  if (parsed.rows.length === 0) redirect("/portfolio?book=real&error=csv");
-  let portfolio = await get<{ id: string; cash: number }>("select id, cash from portfolios where user_id = ? and kind = 'real'", [user.id]);
-  if (!portfolio) {
+  const parsed = parseLotsCsv(String(formData.get("csv") || ""), todayIn(user.timezone));
+  if (parsed.rows.length === 0) redirect(portfolioUrl("real", `&error=${encodeURIComponent(parsed.errors[0] ?? "Nothing in that CSV could be read.")}#import`));
+  let book = await bookFor(user.id, "real");
+  if (!book) {
     const id = randomUUID();
     await run("insert into portfolios (id, user_id, kind, cash) values (?, ?, 'real', 0)", [id, user.id]);
-    portfolio = { id, cash: 0 };
-    await run("update users set use_real = 1 where id = ?", [user.id]);
+    book = { id, cash: 0 };
   }
-  let book: BookState = { kind: "real", cash: Number(portfolio.cash), positions: [] };
-  const existing = await all<{ ticker: string; shares: number; avg_cost: number; opened_at: string | null }>(
-    "select ticker, shares, avg_cost, opened_at from positions where portfolio_id = ?",
-    [portfolio.id],
-  );
-  book.positions = existing.map((position) => ({
-    ticker: position.ticker,
-    shares: Number(position.shares),
-    avgCost: Number(position.avg_cost),
-    book: "real",
-    openedAt: position.opened_at ?? undefined,
-  }));
-  for (const row of parsed.rows) {
-    book = upsertHolding(book, { ticker: row.ticker, shares: row.shares, avgCost: row.costBasis, openedAt: row.purchaseDate || undefined });
+  if (!user.use_real) await run("update users set use_real = 1, portfolio_view = ? where id = ?", [user.use_practice ? "combined" : "real", user.id]);
+  const touched = new Set<string>();
+  const skipped: string[] = [];
+  if (parsed.mode === "holdings") {
+    for (const row of parsed.rows) {
+      await run("delete from lots where portfolio_id = ? and ticker = ?", [book.id, row.ticker]);
+      await run("insert into lots (id, portfolio_id, ticker, side, shares, price, fees, note, at, created_at) values (?, ?, ?, 'buy', ?, ?, 0, ?, ?, ?)", [
+        randomUUID(), book.id, row.ticker, row.shares, row.price, "Imported from CSV", row.at, new Date().toISOString(),
+      ]);
+      touched.add(row.ticker);
+    }
+  } else {
+    for (const row of parsed.rows) {
+      const dup = await get(
+        "select id from lots where portfolio_id = ? and ticker = ? and side = ? and at = ? and abs(shares - ?) < 1e-9 and abs(price - ?) < 1e-9",
+        [book.id, row.ticker, row.side, row.at, row.shares, row.price],
+      );
+      if (dup) continue;
+      const result = await writeLot({ portfolioId: book.id, kind: "real", cash: 0, before: null, after: row });
+      if (!result.ok) skipped.push(row.ticker);
+    }
   }
-  await run("delete from positions where portfolio_id = ?", [portfolio.id]);
-  for (const position of book.positions) {
-    await run("insert into positions (id, portfolio_id, ticker, shares, avg_cost, opened_at) values (?, ?, ?, ?, ?, ?)", [
-      randomUUID(),
-      portfolio.id,
-      position.ticker,
-      position.shares,
-      position.avgCost,
-      position.openedAt ?? null,
-    ]);
-  }
+  for (const ticker of touched) await recomputePosition(book.id, ticker);
   await refresh();
-  redirect("/portfolio?book=real");
+  const errors = [...parsed.errors, ...(skipped.length ? [`Skipped a sell larger than the shares held: ${[...new Set(skipped)].join(", ")}.`] : [])];
+  redirect(portfolioUrl("real", errors.length ? `&error=${encodeURIComponent(`Imported ${parsed.rows.length - skipped.length} rows. ${errors.slice(0, 2).join(" ")}`)}` : ""));
 }
 
 export async function toggleWatch(formData: FormData) {
@@ -368,4 +398,15 @@ export async function markAlertsRead() {
   if (!user) return;
   await run("update notifications set read = 1 where user_id = ?", [user.id]);
   await refresh();
+}
+
+/** "My subscriptions": which paywalled publishers this reader pays for. No passwords, ever. */
+export async function saveSubscriptions(formData: FormData) {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  const ids = formData.getAll("source").map(String);
+  await setSubscriptions(user.id, ids);
+  if (ids.length) await refreshFeeds(ids, { deadlineMs: 8_000 }).catch(() => undefined);
+  await refresh();
+  redirect("/settings?saved=subs#subscriptions");
 }

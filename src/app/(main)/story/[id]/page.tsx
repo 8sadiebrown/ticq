@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import { after } from "next/server";
-import { ensureSummaries } from "@/lib/summaries/store";
+import { articleLink, ensureLinks, ensureSummaries, readLinks } from "@/lib/summaries/store";
+import { needsResolve } from "@/lib/summaries/links";
 import Link from "next/link";
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import { byline, cleanCopy, isGenericLine, realUrl, sameText } from "@/lib/copy";
+import { byline, cleanCopy, isGenericLine, sameText } from "@/lib/copy";
 import { holdingChips, publishedIso, signedDollars } from "@/components/story";
 import { pageWorld } from "@/lib/page-world";
 import { findStory } from "@/lib/story-read";
@@ -46,6 +47,14 @@ async function Read({ params, searchParams }: Props) {
     const target = { id: story.id, url: story.url, headline: story.headline, source: story.source, summary: "" };
     after(() => ensureSummaries([target], { budget: 1, deadlineMs: 20_000 }).catch(() => undefined));
   }
+  const resolved = await readLinks([story.id]);
+  const url = articleLink(story, resolved);
+  if (!url && needsResolve(story.url)) {
+    // The feed link is a redirect page: find the real article after this page is sent (cached for everyone).
+    const target = { id: story.id, url: story.url, headline: story.headline, source: story.source };
+    after(() => ensureLinks([target], { budget: 1, deadlineMs: 20_000 }).catch(() => undefined));
+  }
+  const subscribed = Boolean((story as { subscribed?: boolean }).subscribed);
   const chains = (inFeed ? world.impact.chains.filter((chain) => chain.storyId === story.id) : world.chainsFor([story]))
     .sort((a, b) => Math.abs(b.estimatedDollar) - Math.abs(a.estimatedDollar));
   const summary = cleanCopy(story.summary);
@@ -58,14 +67,13 @@ async function Read({ params, searchParams }: Props) {
   });
   const held = new Set(perHolding.map((row) => row.ticker));
   const named = [...new Set([...story.direct.map((item) => item.ticker), ...story.tickers])].filter((item) => !held.has(item) && world.companies[item]).slice(0, 6);
-  const url = realUrl(story.url);
   const meta = byline(story.source, publishedIso(story));
   const howLines = perHolding.filter((row) => row.detail);
 
   return (
     <article className="read">
       <Link className="back" href={back.href}><ArrowLeft size={18} aria-hidden="true" /> {back.label}</Link>
-      {meta ? <p className="s-meta">{meta}</p> : null}
+      {meta || subscribed ? <p className="s-meta">{meta}{subscribed ? <span className="sub-badge">You subscribe</span> : null}</p> : null}
       <h1>{story.headline}</h1>
       {summary ? <p className="lede">{summary}</p> : null}
 
@@ -94,6 +102,9 @@ async function Read({ params, searchParams }: Props) {
         <a className="btn wide" href={url} target="_blank" rel="noopener noreferrer">
           Read full article <ExternalLink size={16} aria-hidden="true" />
         </a>
+      ) : null}
+      {url && subscribed ? (
+        <p className="faint small" style={{ marginTop: -6 }}>Opens on the publisher&apos;s site, where you&apos;re signed in with your own subscription.</p>
       ) : null}
 
       {named.length ? (

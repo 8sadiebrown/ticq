@@ -25,6 +25,8 @@ import { NOT_ADVICE, type BookKind, type BookState, type PortfolioView, type Use
 import { overlayFinnhub } from "./finnhub/overlay";
 import type { LiveSources } from "./finnhub/merge";
 import { bootstrap } from "./seed";
+import { getSubscriptions, readFeeds, subscribedStories } from "./premium";
+import { loadUserLots } from "./lots-store";
 
 type Doc<T> = { id: string; payload: T };
 type Candle = { date: string; open: number; high: number; low: number; close: number; volume: number };
@@ -91,10 +93,17 @@ export async function loadWorld(user: UserRecord, book?: string | null) {
   const sampleQuotes = Object.fromEntries(quoteRows.map((row) => [row.ticker, { ...row, live: false as boolean | undefined }]));
   const sampleStories = storyDocs.map((row) => row.payload);
   const sampleEarnings = earningDocs.map((row) => row.payload);
-  const overlaid = await overlayFinnhub({ quotes: sampleQuotes, stories: sampleStories, earnings: sampleEarnings, symbols });
+  const [overlaid, subscriptions, lots] = await Promise.all([
+    overlayFinnhub({ quotes: sampleQuotes, stories: sampleStories, earnings: sampleEarnings, symbols }),
+    getSubscriptions(user.id),
+    loadUserLots(user.id).catch(() => []),
+  ]);
+  const feeds = await readFeeds(subscriptions);
+  // Headlines from paywalled publishers this reader subscribes to (public headline + teaser only).
+  const premium = subscribedStories(feeds.items) as unknown as typeof overlaid.stories;
   const quotes = overlaid.quotes;
   const sources: LiveSources = overlaid.sources;
-  const stories = [...overlaid.stories].sort(
+  const stories = [...overlaid.stories, ...premium].sort(
     (a, b) => Number(Boolean(b.live)) - Number(Boolean(a.live)) || scoreImpact(b, new Date()) - scoreImpact(a, new Date()),
   );
   const earnings = overlaid.earnings;
@@ -165,6 +174,15 @@ export async function loadWorld(user: UserRecord, book?: string | null) {
     .sort((a, b) => b.value - a.value);
 
   const practice = books.find((bookState) => bookState.kind === "practice");
+  const view = resolveView(prefs);
+  const scopeBooks = new Set<BookKind>(view === "combined" ? ["practice", "real"] : [view]);
+  const scopedLots = lots.filter((lot) => scopeBooks.has(lot.book) && (lot.book === "practice" ? prefs.usePractice : prefs.useReal));
+  const realHoldings = books.find((bookState) => bookState.kind === "real")?.positions.length ?? 0;
+  /**
+   * "How this affects your portfolio" only appears for a reader with real holdings or a started practice
+   * portfolio. Everyone else gets the market essentials and ideas worth watching.
+   */
+  const personal = (prefs.useReal && realHoldings > 0) || (prefs.usePractice && Boolean(practice));
   const practiceEquity = practice
     ? practice.cash + practice.positions.reduce((sum, position) => sum + position.shares * (quotes[position.ticker]?.price ?? 0), 0)
     : 0;
@@ -172,6 +190,11 @@ export async function loadWorld(user: UserRecord, book?: string | null) {
   return {
     user,
     prefs,
+    personal,
+    hasPracticeBook: Boolean(practice),
+    subscriptions,
+    staleFeeds: feeds.stale,
+    lots: scopedLots,
     positions,
     view: resolveView(prefs),
     label: scopeLabel(prefs),

@@ -446,7 +446,7 @@ export function OnboardingForm() {
   const [experience, setExperience] = useState("new");
   const [regions, setRegions] = useState<string[]>(["United States"]);
   const [sectors, setSectors] = useState<string[]>(["Technology"]);
-  const [practice, setPractice] = useState(true);
+  const [practice, setPractice] = useState(false);
   const [real, setReal] = useState(false);
   const [tickers, setTickers] = useState<string[]>([...STARTER_WATCHLIST]);
   const toggle = (list: string[], value: string, set: (next: string[]) => void) => {
@@ -505,7 +505,7 @@ export function OnboardingForm() {
       {step === 2 ? (
         <>
           <h2>Which books should Ticq follow?</h2>
-          <p className="muted">Practice only, real holdings only, or both. You can change this later. Reports follow whatever you turn on.</p>
+          <p className="muted">Practice, real holdings, both, or neither for now. With neither, your brief leads with the day&apos;s market essentials, and you can start practice any time.</p>
           <label className="row"><input type="checkbox" checked={practice} onChange={(event) => setPractice(event.target.checked)} /> Practice portfolio with $10,000 of fake money</label>
           <label className="row"><input type="checkbox" checked={real} onChange={(event) => setReal(event.target.checked)} /> Real holdings I will enter or import</label>
         </>

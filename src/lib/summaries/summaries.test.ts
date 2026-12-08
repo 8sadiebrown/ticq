@@ -102,3 +102,99 @@ describe("summaries in the brief", () => {
     expect((story as { summary?: string }).summary).toBe("Delegates described the cut as insurance against a soft patch in demand. Brent rose in overnight trading.");
   });
 });
+
+import { cleanSubscriptions, paywalledSourceOf, parseSourceFeed, PAYWALLED_SOURCES, teaserSummary } from "../subscriptions";
+
+describe("paywalled sources", () => {
+  it("reads a publisher RSS feed: headline, teaser, link on the publisher's site only", () => {
+    const wsj = PAYWALLED_SOURCES.find((source) => source.id === "wsj")!;
+    const xml = `<rss><channel>
+      <item><title><![CDATA[Nvidia Slumps as Chip Stocks Retreat]]></title><link>https://www.wsj.com/finance/stocks/nvidia-slumps-123</link>
+        <description><![CDATA[Shares of the chip maker fell 4% on Monday after a report that a large customer is shifting orders to a rival supplier.]]></description>
+        <pubDate>Mon, 07 Dec 2026 15:00:00 GMT</pubDate></item>
+      <item><title>Elsewhere</title><link>https://example.com/x</link><description>no</description></item>
+    </channel></rss>`;
+    const items = parseSourceFeed(xml, wsj, new Date("2026-12-08T00:00:00Z"));
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ source: "wsj", sourceName: "The Wall Street Journal", url: "https://www.wsj.com/finance/stocks/nvidia-slumps-123", publishedAt: "2026-12-07T15:00:00.000Z" });
+    expect(items[0].summary).toContain("fell 4% on Monday");
+  });
+
+  it("never turns a teaser that repeats the headline into a summary", () => {
+    expect(teaserSummary("Oil rises after OPEC cut", "Oil rises after OPEC cut")).toBe("");
+  });
+
+  it("maps article URLs to their publisher and keeps only known ids", () => {
+    expect(paywalledSourceOf("https://www.bloomberg.com/news/articles/x")?.id).toBe("bloomberg");
+    expect(paywalledSourceOf("https://finance.yahoo.com/news/x")).toBeUndefined();
+    expect(cleanSubscriptions(["wsj", "nope", "wsj", "ft"])).toEqual(["wsj", "ft"]);
+  });
+});
+
+import { directLink, needsResolve, pickArticle, resolveArticleUrl } from "./links";
+import { callGemini, geminiEnabled, geminiModel, groundedRewrite } from "./gemini";
+
+describe("real article links", () => {
+  it("treats Finnhub and Google News links as redirects to resolve, publisher links as direct", () => {
+    expect(needsResolve("https://finnhub.io/api/news?id=abc")).toBe(true);
+    expect(needsResolve("https://news.google.com/rss/articles/CBMi123")).toBe(true);
+    expect(directLink("https://www.cnbc.com/2026/12/07/x.html")).toBe("https://www.cnbc.com/2026/12/07/x.html");
+    expect(directLink("https://news.google.com/rss/articles/CBMi123")).toBeNull();
+  });
+
+  it("prefers the publisher's own copy, then a clean free copy", () => {
+    const headline = "China's trade surplus hits record $1.16 trillion as AI demand powers exports";
+    const hits = [
+      { title: headline, url: "https://www.msn.com/en-us/money/x", description: "", source: "" },
+      { title: headline, url: "https://finance.yahoo.com/news/x", description: "", source: "" },
+    ];
+    expect(pickArticle(headline, "Reuters", hits)).toEqual({ url: "https://finance.yahoo.com/news/x", via: "copy" });
+    expect(pickArticle(headline, "Reuters", [...hits, { title: headline, url: "https://www.reuters.com/world/china/x", description: "", source: "" }])).toEqual({ url: "https://www.reuters.com/world/china/x", via: "publisher" });
+    expect(pickArticle(headline, "Reuters", [{ title: "Oil settles mixed", url: "https://finance.yahoo.com/y", description: "", source: "" }])).toBeNull();
+  });
+
+  it("follows a Finnhub redirect to the publisher, even when the publisher answers bots with 403", async () => {
+    const fetcher: FetchLike = async () => ({ url: "https://seekingalpha.com/article/1-x", status: 403, ok: false, body: null }) as unknown as Response;
+    const result = await resolveArticleUrl({ url: "https://finnhub.io/api/news?id=1", headline: "X", source: "SeekingAlpha" }, fetcher);
+    expect(result).toMatchObject({ articleUrl: "https://seekingalpha.com/article/1-x", via: "redirect" });
+  });
+
+  it("returns no link (so the button hides) when nothing matches a Google News story", async () => {
+    const fetcher: FetchLike = async () => new Response("<rss><channel></channel></rss>", { status: 200 });
+    const result = await resolveArticleUrl({ url: "https://news.google.com/rss/articles/CBMi1", headline: "Something unfindable happened today", source: "Reuters" }, fetcher);
+    expect(result.articleUrl).toBeNull();
+  });
+});
+
+describe("Gemini rewrite", () => {
+  const input = { id: "s1", headline: "China's trade surplus hits record", text: "China's trade surplus swelled to $1.16 trillion, a record for the 11-month period, as exports of AI-related hardware jumped, customs data showed on Monday." };
+
+  it("is off without GEMINI_API_KEY and uses the documented Flash-Lite model by default", () => {
+    expect(geminiEnabled({})).toBe(false);
+    expect(geminiEnabled({ GEMINI_API_KEY: "k" })).toBe(true);
+    expect(geminiModel({})).toBe("gemini-3.5-flash-lite");
+    expect(geminiModel({ GEMINI_MODEL: "gemini-3.1-flash-lite" })).toBe("gemini-3.1-flash-lite");
+  });
+
+  it("accepts a grounded rewrite and rejects invented numbers or names", () => {
+    expect(groundedRewrite(input, "China's trade surplus reached a record $1.16 trillion over 11 months. Exports of AI-related hardware jumped, customs data showed on Monday.")).toContain("$1.16 trillion");
+    expect(groundedRewrite(input, "China's trade surplus reached $1.3 trillion. Exports of AI hardware jumped on Monday, customs data showed.")).toBe("");
+    expect(groundedRewrite(input, "China's trade surplus hit a record, Goldman Sachs said. Exports of AI hardware jumped, customs data showed on Monday.")).toBe("");
+  });
+
+  it("sends the key in a header and reads the JSON answer; reports the retry hint on a rate limit", async () => {
+    let seen: RequestInit | undefined;
+    let seenUrl = "";
+    const ok: FetchLike = async (url, init) => {
+      seen = init;
+      seenUrl = url;
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify([{ id: "s1", summary: "x" }]) }] } }] }), { status: 200 });
+    };
+    const done = await callGemini([input], { apiKey: "secret", model: "gemini-3.5-flash-lite", fetcher: ok });
+    expect(done).toMatchObject({ ok: true, outputs: [{ id: "s1", summary: "x" }] });
+    expect(seenUrl).not.toContain("secret");
+    expect((seen?.headers as Record<string, string>)["x-goog-api-key"]).toBe("secret");
+    const limited: FetchLike = async () => new Response(JSON.stringify({ error: { message: "quota", details: [{ retryDelay: "17s" }] } }), { status: 429 });
+    expect(await callGemini([input], { apiKey: "k", model: "m", fetcher: limited })).toMatchObject({ ok: false, status: 429, retryAfterMs: 17000 });
+  });
+});

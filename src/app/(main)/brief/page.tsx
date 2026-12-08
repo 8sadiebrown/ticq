@@ -6,6 +6,10 @@ import { ensureSummaries } from "@/lib/summaries/store";
 import { firstSentences } from "@/lib/summaries/extract";
 import Link from "next/link";
 import { PlayButton, SilentModeHint } from "@/components/client";
+import { WorthWatching } from "@/components/watching";
+import { startPractice } from "@/lib/actions";
+import { refreshFeeds } from "@/lib/premium";
+import { worthWatching } from "@/lib/engine/watching";
 import { signedDollars, StoryCard } from "@/components/story";
 import { saveEdition, snapshotOf } from "@/lib/story-read";
 import { buildBriefScripts, wordCount } from "@/lib/engine/market";
@@ -62,7 +66,7 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
     dateLabel,
     firstName: first,
     stories: stories.map((story) => ({ headline: story.headline, takeaway: firstSentences(story.summary, 1) || story.takeaway })),
-    portfolioLine: world.today.takeaway,
+    portfolioLine: world.personal ? world.today.takeaway : "",
   });
   // When the morning job has made today's shared MP3, "Play brief" plays that recording instead of the phone's voice.
   const recording = await getTodaysBriefAudio(now).catch(() => null);
@@ -70,7 +74,7 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
   const spokenTracks = [
     { id: "intro", title: "Your 7am Brief", text: `${hello} ${first}. This is your Ticq 7am Brief for ${dateLabel}.` },
     ...stories.map((story) => ({ id: story.id, title: story.headline, text: `${story.headline}. ${firstSentences(story.summary, 2) || story.takeaway} ${story.meansForYou}` })),
-    { id: "book", title: "Your portfolio today", text: `${world.today.takeaway} ${world.today.meansForYou}` },
+    ...(world.personal ? [{ id: "book", title: "Your portfolio today", text: `${world.today.takeaway} ${world.today.meansForYou}` }] : []),
     { id: "outro", title: "Close", text: "That is your 7am Brief. Ticq is educational. It is not investment advice." },
   ];
   const fullTracks = recording
@@ -82,13 +86,17 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
   const shown = rankForBrief(stories, reach, SHOWN);
   // Live stories still missing a summary get one fetched after this page is sent (cached for everyone).
   after(() => ensureSummaries(shown.filter((story) => story.live && !story.summary), { budget: 6, deadlineMs: 25_000 }).catch(() => undefined));
+  // Subscribed publishers' headline feeds that are missing or old get refreshed after the page is sent.
+  if (world.staleFeeds.length) after(() => refreshFeeds(world.staleFeeds, { deadlineMs: 15_000 }).catch(() => undefined));
+  const ideas = worthWatching({ stories, companies: world.companies, limit: 5 });
   const top = shown.slice(0, 3);
   const groups = new Map<string, typeof stories>();
   for (const story of shown.slice(3)) {
     const name = sectionFor(story);
     groups.set(name, [...(groups.get(name) ?? []), story]);
   }
-  await saveEdition(localDateKeyInZone(now, world.user.timezone), shown.map(snapshotOf)).catch(() => undefined);
+  // The saved edition is shared by everyone, so it never includes a reader's subscribed-publisher stories.
+  await saveEdition(localDateKeyInZone(now, world.user.timezone), shown.filter((story) => !(story as { subscribed?: boolean }).subscribed).map(snapshotOf)).catch(() => undefined);
   const chainsOf = (id: string) => world.impact.chains.filter((chain) => chain.storyId === id);
   const net = world.impact.summary.netDollar;
   const helped = world.impact.summary.helped;
@@ -119,7 +127,23 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
           );
         })}
       </div>
-      {world.positions.length ? (
+      {!world.personal ? (
+        <section className="cta-card" aria-labelledby="start-practice">
+          <h2 id="start-practice">See how the news hits your money</h2>
+          <p>Start a practice portfolio with $10,000 in pretend money, or add your real holdings. Ticq then shows how each story reaches the stocks you own.</p>
+          <div className="row">
+            <form action={startPractice}><button className="btn" type="submit">Start practice with $10k</button></form>
+            <Link className="btn-ghost" href="/portfolio?book=real#add" style={{ display: "inline-flex", alignItems: "center" }}>Add real holdings</Link>
+          </div>
+        </section>
+      ) : !world.positions.length ? (
+        <section className="cta-card" aria-labelledby="first-trade">
+          <h2 id="first-trade">Your practice portfolio is ready</h2>
+          <p>Make your first practice trade and the brief will show how today&apos;s news reaches it.</p>
+          <div className="row"><Link className="btn" href="/portfolio?book=practice#add" style={{ display: "inline-flex", alignItems: "center" }}>Make a practice trade</Link></div>
+        </section>
+      ) : null}
+      {world.personal && world.positions.length ? (
         <section className="panel" aria-labelledby="portfolio-today">
           <div className="section-head">
             <h2 id="portfolio-today">Your portfolio today</h2>
@@ -140,16 +164,17 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
         </section>
       ) : null}
       <section className="grid" aria-labelledby="top-stories">
-        <h2 id="top-stories">Top stories</h2>
+        <h2 id="top-stories">{world.personal ? "Top stories" : "Today's market essentials"}</h2>
         <div className="feed">
-          {top.map((story) => <StoryCard key={story.id} story={story} chains={chainsOf(story.id)} />)}
+          {top.map((story) => <StoryCard key={story.id} story={story} chains={chainsOf(story.id)} showWhy={!world.personal} />)}
         </div>
       </section>
+      <WorthWatching ideas={ideas} watch={world.watch} />
       {[...groups.entries()].map(([name, items]) => (
         <section key={name} className="grid">
           <h2>{name}</h2>
           <div className="feed">
-            {items.map((story) => <StoryCard key={story.id} story={story} chains={chainsOf(story.id)} />)}
+            {items.map((story) => <StoryCard key={story.id} story={story} chains={chainsOf(story.id)} showWhy={!world.personal} />)}
           </div>
         </section>
       ))}

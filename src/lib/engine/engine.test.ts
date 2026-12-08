@@ -622,3 +622,60 @@ describe("providers and glossary", () => {
     expect(term && term.type === "term" ? term.lessonSlug : "").toBe("interest-rates");
   });
 });
+
+import { worthWatching } from "./watching";
+import { lotTotals, parseLotsCsv, readLotDraft } from "./lots";
+
+describe("worth watching", () => {
+  const companies = { XOM: { name: "Exxon" }, CVX: { name: "Chevron" }, DAL: { name: "Delta" }, JPM: { name: "JPMorgan" }, NVDA: { name: "Nvidia" }, TSLA: { name: "Tesla" }, AAPL: { name: "Apple" } };
+  it("turns today's themes into educational ideas with tickers, never 'buy'", () => {
+    const ideas = worthWatching({
+      companies,
+      stories: [
+        { id: "s1", headline: "Oil falls as supply glut fears grow", live: true, factors: [{ factor: "oil", shock: -0.02 }], direct: [] },
+        { id: "s2", headline: "Fed official says cuts can wait", live: true, factors: [{ factor: "rates", shock: 0.02 }], direct: [] },
+        { id: "s3", headline: "Nvidia lawyer testifies", live: true, factors: [], direct: [{ ticker: "NVDA" }] },
+      ],
+    });
+    expect(ideas.map((idea) => idea.storyId)).toEqual(["s1", "s2", "s3"]);
+    expect(ideas[0].why).toMatch(/airlines like DAL often benefit/);
+    expect(ideas[0].tickers[0]).toBe("DAL");
+    expect(ideas[1].title).toBe("Rate-cut hopes are fading");
+    for (const idea of ideas) expect(`${idea.title} ${idea.why}`).not.toMatch(/\bbuy\b/i);
+  });
+});
+
+describe("transaction lots", () => {
+  const lot = (id: string, side: "buy" | "sell", shares: number, price: number, at: string, fees = 0) => ({ id, side, shares, price, fees, at, createdAt: at });
+  it("adds buys at different prices into one holding with an average cost", () => {
+    const totals = lotTotals([lot("a", "buy", 5, 180, "2026-03-12"), lot("b", "buy", 3, 210, "2026-08-04")]);
+    expect(totals.shares).toBe(8);
+    expect(totals.costBasis).toBeCloseTo(1530);
+    expect(totals.avgCost).toBeCloseTo(191.25);
+    expect(totals.firstDate).toBe("2026-03-12");
+  });
+  it("realizes gains on sells at the average cost, fees included", () => {
+    const totals = lotTotals([lot("a", "buy", 10, 100, "2026-01-02", 10), lot("b", "buy", 10, 120, "2026-02-02"), lot("c", "sell", 5, 150, "2026-03-02", 5)]);
+    // avg cost = (1000 + 10 + 1200) / 20 = 110.5; realized = 5*150 - 5 - 5*110.5 = 192.5
+    expect(totals.realized).toBeCloseTo(192.5);
+    expect(totals.shares).toBe(15);
+    expect(totals.avgCost).toBeCloseTo(110.5);
+  });
+  it("flags a sell larger than the shares held on that date", () => {
+    expect(lotTotals([lot("a", "buy", 2, 10, "2026-05-01"), lot("b", "sell", 3, 12, "2026-05-02")]).oversold).toBe("b");
+    expect(lotTotals([lot("b", "sell", 1, 12, "2026-04-30"), lot("a", "buy", 2, 10, "2026-05-01")]).oversold).toBe("b");
+  });
+  it("validates the add-transaction form", () => {
+    expect(readLotDraft({ ticker: "amzn", side: "buy", shares: "0.5", price: "210", at: "" }, "2026-12-08")).toMatchObject({ ok: true, draft: { ticker: "AMZN", shares: 0.5, at: "2026-12-08" } });
+    expect(readLotDraft({ ticker: "AMZN", shares: "0", price: "1" }, "2026-12-08").ok).toBe(false);
+    expect(readLotDraft({ ticker: "AMZN", shares: "1", price: "1", at: "2027-01-01" }, "2026-12-08").ok).toBe(false);
+  });
+  it("reads both CSV shapes", () => {
+    const holdings = parseLotsCsv("ticker,shares,cost_basis,purchase_date\nAAPL,4,190,2024-06-01", "2026-12-08");
+    expect(holdings).toMatchObject({ mode: "holdings", rows: [{ ticker: "AAPL", side: "buy", shares: 4, price: 190, at: "2024-06-01" }] });
+    const lots = parseLotsCsv("date,ticker,side,shares,price,fees\n2026-03-12,AMZN,buy,5,180,0\n8/4/2026,AMZN,Buy,3,$210,1\n2026-09-01,AMZN,sell,2,230,", "2026-12-08");
+    expect(lots.mode).toBe("lots");
+    expect(lots.errors).toEqual([]);
+    expect(lots.rows.map((row) => [row.side, row.shares, row.price, row.at, row.fees])).toEqual([["buy", 5, 180, "2026-03-12", 0], ["buy", 3, 210, "2026-08-04", 1], ["sell", 2, 230, "2026-09-01", 0]]);
+  });
+});

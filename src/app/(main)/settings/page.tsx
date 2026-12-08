@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { logout, saveSettings } from "@/lib/actions";
+import { logout, saveSettings, saveSubscriptions } from "@/lib/actions";
+import { PAYWALLED_SOURCES, SUBSCRIPTION_NOTE } from "@/lib/subscriptions";
 import { SaveForm, ThemeSelect } from "@/components/controls";
 import { GLOSSARY } from "@/lib/engine/glossary";
 import { brokerageOptions } from "@/lib/engine/providers";
@@ -9,11 +10,12 @@ import { COMMON_ZONES, resolveTimeZone } from "@/lib/engine/time";
 
 export const metadata = { title: "Settings" };
 
-export default function Page() {
-  return <Suspense fallback={<p className="muted">Loading settings…</p>}><Body /></Suspense>;
+export default function Page({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+  return <Suspense fallback={<p className="muted">Loading settings…</p>}><Body searchParams={searchParams} /></Suspense>;
 }
 
-async function Body() {
+async function Body({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+  const query = await searchParams;
   const world = await pageWorld();
   const brokers = brokerageOptions(process.env);
   return (
@@ -49,6 +51,25 @@ async function Body() {
         {world.user.notify_email ? <input type="hidden" name="notify_email" value="on" /> : null}
         {world.user.notify_in_app ? <input type="hidden" name="notify_in_app" value="on" /> : null}
       </SaveForm>
+      <section className="panel" id="subscriptions" aria-labelledby="subs-title">
+        <h2 id="subs-title">My subscriptions</h2>
+        <p className="muted small" style={{ marginTop: 0 }}>Turn on the publications you pay for. Their headlines join your brief and company news with a &ldquo;You subscribe&rdquo; badge, and &ldquo;Read full article&rdquo; opens the publisher&apos;s page.</p>
+        <form action={saveSubscriptions} className="grid">
+          <div className="toggle-list">
+            {PAYWALLED_SOURCES.map((source) => (
+              <label key={source.id} className="toggle-row">
+                <span>{source.name}</span>
+                <input type="checkbox" name="source" value={source.id} defaultChecked={world.subscriptions.includes(source.id)} />
+              </label>
+            ))}
+          </div>
+          <p className="note-box">{SUBSCRIPTION_NOTE}</p>
+          <div className="row">
+            <button className="btn" type="submit">Save subscriptions</button>
+            {query.saved === "subs" ? <span className="faint small" role="status">Saved</span> : null}
+          </div>
+        </form>
+      </section>
       <section className="panel">
         <h2>Brokerage sync</h2>
         {brokers.map((broker) => (

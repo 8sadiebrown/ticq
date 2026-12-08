@@ -13,6 +13,8 @@ export type StoryCardData = {
   hoursAgo?: number;
   tickers?: string[];
   direct?: { ticker: string }[];
+  /** From a paywalled publisher the reader subscribes to. */
+  subscribed?: boolean;
 };
 
 /** Net illustrated dollars per holding for one story, biggest first. */
@@ -47,16 +49,26 @@ export function previewLine(story: StoryCardData, chains: ImpactChain[]): string
 }
 
 /** One card style for every story in the app: byline, headline, one explanation line, real chips. Tapping opens the read view. */
-export function StoryCard({ story, chains = [], href }: { story: StoryCardData; chains?: ImpactChain[]; href?: string }) {
+/** The cause → effect line under a summary ("why it matters"), when it says something the summary does not. */
+export function whyLine(story: StoryCardData): string {
+  const summary = cleanCopy(story.summary);
+  const why = cleanCopy(story.takeaway);
+  if (!summary || !why || sameText(why, summary) || sameText(why, story.headline)) return "";
+  return why;
+}
+
+export function StoryCard({ story, chains = [], href, showWhy = false }: { story: StoryCardData; chains?: ImpactChain[]; href?: string; showWhy?: boolean }) {
   const meta = byline(story.source, publishedIso(story));
   const line = previewLine(story, chains);
+  const why = showWhy ? whyLine(story) : "";
   const chips = holdingChips(chains).slice(0, 3);
   const named = chips.length ? [] : (story.direct ?? []).map((item) => item.ticker).filter((ticker, index, list) => list.indexOf(ticker) === index).slice(0, 3);
   return (
     <Link className="s-card" href={href ?? `/story/${encodeURIComponent(story.id)}`}>
-      {meta ? <span className="s-meta">{meta}</span> : null}
+      {meta || story.subscribed ? <span className="s-meta">{meta}{story.subscribed ? <span className="sub-badge">You subscribe</span> : null}</span> : null}
       <span className="s-title">{story.headline}</span>
       {line ? <span className="s-text">{line}</span> : null}
+      {why ? <span className="s-why"><span aria-hidden="true">→ </span>{why}</span> : null}
       {chips.length || named.length ? (
         <span className="chips">
           {chips.map((chip) => (
@@ -80,7 +92,7 @@ export function StoryRow({ story, href }: { story: StoryCardData; href: string }
       <span style={{ minWidth: 0 }}>
         <span className="row-title clamp-2">{story.headline}</span>
         {summary ? <span className="row-sub clamp-2">{summary}</span> : null}
-        {meta ? <span className="s-meta" style={{ marginTop: 4 }}>{meta}</span> : null}
+        {meta || story.subscribed ? <span className="s-meta" style={{ marginTop: 4 }}>{meta}{story.subscribed ? <span className="sub-badge">You subscribe</span> : null}</span> : null}
       </span>
       <span className="chev" aria-hidden="true">›</span>
     </Link>

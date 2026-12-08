@@ -50,8 +50,10 @@ export function applyQuotes(
   const next = { ...quotes };
   let anyLive = false;
   for (const [ticker, quote] of Object.entries(live)) {
-    if (!quote || !next[ticker]) continue;
-    next[ticker] = { ...next[ticker], price: quote.price, prev_close: quote.prevClose, live: true };
+    if (!quote) continue;
+    // A holding outside the sample universe (any ticker a reader types in) still gets its live price.
+    const base = next[ticker] ?? { ticker, price: quote.price, prev_close: quote.prevClose, volume: 0, avg_volume: 0 };
+    next[ticker] = { ...base, price: quote.price, prev_close: quote.prevClose, live: true };
     anyLive = true;
   }
   return { quotes: next, anyLive };

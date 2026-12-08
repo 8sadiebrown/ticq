@@ -29,6 +29,8 @@ export type SummaryResult = {
   from: string;
   /** Why the original link gave nothing: an HTTP status, "shell", "blocked", "timeout", "empty". */
   originalStatus: string;
+  /** The page the summary was read from, when it was a real article page. */
+  sourceUrl?: string;
 };
 
 function host(url: string): string {
@@ -93,8 +95,8 @@ async function search(fetcher: FetchLike, query: string): Promise<SearchHit[]> {
 }
 
 /** The same story at a free outlet: search by headline, prefer free server-rendered hosts, read that page. */
-async function fromSearch(fetcher: FetchLike, headline: string, deadline: number): Promise<{ summary: string; from: string }> {
-  let fallback: { summary: string; from: string } = { summary: "", from: "" };
+async function fromSearch(fetcher: FetchLike, headline: string, deadline: number): Promise<{ summary: string; from: string; url?: string }> {
+  let fallback: { summary: string; from: string; url?: string } = { summary: "", from: "" };
   for (const query of [headline, `${headline} site:finance.yahoo.com`]) {
     if (Date.now() > deadline) break;
     const hits = (await search(fetcher, query)).filter((hit) => hit.url && !BLOCKED_HOSTS.test(host(hit.url)));
@@ -104,16 +106,16 @@ async function fromSearch(fetcher: FetchLike, headline: string, deadline: number
     for (const match of bestMatches(headline, readable, 0.7, 3)) {
       if (Date.now() > deadline) break;
       const page = await fromPage(fetcher, match.url, headline);
-      if (page.summary) return { summary: page.summary, from: host(match.url) };
+      if (page.summary) return { summary: page.summary, from: host(match.url), url: page.finalUrl || match.url };
     }
     // The search snippet is the outlet's own opening line. Complete sentences first, a trimmed lede last.
     if (!fallback.summary) {
       for (const hit of bestMatches(headline, hits, 0.8, 3)) {
         const whole = composeSummary(headline, [hit.description]);
-        if (whole) return { summary: whole, from: host(hit.url) };
+        if (whole) return { summary: whole, from: host(hit.url), url: hit.url };
         const lede = ledeFragment(hit.description);
         if (lede) {
-          fallback = { summary: lede, from: host(hit.url) };
+          fallback = { summary: lede, from: host(hit.url), url: hit.url };
           break;
         }
       }
@@ -128,12 +130,12 @@ export async function findSummary(input: { url: string; headline: string }, fetc
   let originalStatus = "skipped";
   if (input.url && !SHELL_HOSTS.test(original) && !BLOCKED_HOSTS.test(original)) {
     const page = await fromPage(fetcher, input.url, input.headline);
-    if (page.summary) return { summary: page.summary, via: "page", from: host(page.finalUrl), originalStatus: "200" };
+    if (page.summary) return { summary: page.summary, via: "page", from: host(page.finalUrl), originalStatus: "200", sourceUrl: page.finalUrl };
     originalStatus = page.status;
   } else {
     originalStatus = SHELL_HOSTS.test(original) ? "shell" : "blocked";
   }
   const found = await fromSearch(fetcher, input.headline, deadline);
-  if (found.summary) return { summary: found.summary, via: "search", from: found.from, originalStatus };
+  if (found.summary) return { summary: found.summary, via: "search", from: found.from, originalStatus, sourceUrl: found.url };
   return { summary: "", via: "none", from: "", originalStatus };
 }

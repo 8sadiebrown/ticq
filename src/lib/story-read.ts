@@ -11,9 +11,11 @@ export type StorySnapshot = Pick<StoryDoc, "id" | "headline" | "takeaway" | "mea
   summary?: string;
   publishedAt?: string;
   live?: boolean;
+  /** From a paywalled publisher the reader subscribes to. */
+  subscribed?: boolean;
 };
 
-export function snapshotOf(story: StoryDoc & { publishedAt?: string; live?: boolean }): StorySnapshot {
+export function snapshotOf(story: StoryDoc & { publishedAt?: string; live?: boolean; subscribed?: boolean }): StorySnapshot {
   return {
     id: story.id,
     headline: story.headline,
@@ -29,6 +31,7 @@ export function snapshotOf(story: StoryDoc & { publishedAt?: string; live?: bool
     sentiment: story.sentiment,
     publishedAt: story.publishedAt,
     live: Boolean(story.live),
+    ...(story.subscribed ? { subscribed: true } : {}),
   };
 }
 

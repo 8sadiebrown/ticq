@@ -90,6 +90,19 @@ CREATE TABLE IF NOT EXISTS trades (
   price REAL NOT NULL,
   at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS lots (
+  id TEXT PRIMARY KEY,
+  portfolio_id TEXT NOT NULL,
+  ticker TEXT NOT NULL,
+  side TEXT NOT NULL,
+  shares REAL NOT NULL,
+  price REAL NOT NULL,
+  fees REAL NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lots_by_book ON lots (portfolio_id, ticker);
 CREATE TABLE IF NOT EXISTS watchlist (
   user_id TEXT NOT NULL,
   ticker TEXT NOT NULL,
@@ -141,8 +154,29 @@ CREATE TABLE IF NOT EXISTS meta (
 
 let migrated = false;
 
+/** Note on the one transaction each pre-existing holding becomes. */
+export const STARTING_LOT_NOTE = "Starting position (from your earlier holdings)";
+
+/**
+ * Holdings made before transactions existed become one buy each, with the same shares and average cost, so
+ * nothing changes for existing books. Only touches (book, ticker) pairs that have no transactions yet, so it
+ * is safe to run on every cold start; positions rows are left exactly as they were.
+ */
+export async function migrateLotsFromPositions(): Promise<number> {
+  const result = await database().execute({
+    sql: `insert or ignore into lots (id, portfolio_id, ticker, side, shares, price, fees, note, at, created_at)
+      select 'mig:' || p.id, p.portfolio_id, p.ticker, 'buy', p.shares, p.avg_cost, 0, ?,
+             coalesce(nullif(substr(coalesce(p.opened_at, ''), 1, 10), ''), date('now')), ?
+      from positions p
+      where p.shares > 0 and not exists (select 1 from lots l where l.portfolio_id = p.portfolio_id and l.ticker = p.ticker)`,
+    args: [STARTING_LOT_NOTE, new Date().toISOString()],
+  });
+  return result.rowsAffected;
+}
+
 export async function migrate(): Promise<void> {
   if (migrated) return;
   await database().executeMultiple(SCHEMA);
+  await migrateLotsFromPositions();
   migrated = true;
 }

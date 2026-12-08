@@ -111,6 +111,8 @@ describe("Finnhub mapping", () => {
     expect(quotes.quotes.AAPL.price).toBe(200);
     expect(quotes.quotes.DAL.price).toBe(5);
     expect(quotes.quotes.DAL.live).toBeUndefined();
+    const extra = applyQuotes({}, { SHOP: { price: 120, prevClose: 118 } });
+    expect(extra.quotes.SHOP).toMatchObject({ ticker: "SHOP", price: 120, prev_close: 118, live: true });
     const earnings = mergeEarnings(
       [{ ticker: "AAPL", when: "2020-01-01", status: "upcoming", epsActual: null, epsEstimate: "1", guidance: null, summary: "sample" }],
       [{ ticker: "AAPL", when: "2026-12-20", epsActual: null, epsEstimate: 2.2, hour: "amc" }],
