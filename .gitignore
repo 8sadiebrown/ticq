@@ -45,3 +45,11 @@ data/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# generated audio and voice samples never belong in the repo
+/ticq-voice-samples/
+*.mp3
+*.mp4
+*.m4a
+*.wav
+!public/**/*.wav

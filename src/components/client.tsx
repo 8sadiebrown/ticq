@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Pause, Play, Search, SkipBack, SkipForward, X } from "lucide-react";
-import { createContext, useContext, useEffect, useOptimistic, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { completeLesson, completeOnboarding, setView } from "@/lib/actions";
 import { splitGlossary } from "@/lib/engine/glossary";
@@ -74,7 +74,8 @@ function Term({ text, definition, lesson }: { text: string; definition: string; 
   );
 }
 
-type Track = { id: string; title: string; text: string };
+/** audioUrl: a finished recording. Without one the text is read by the device voice. */
+type Track = { id: string; title: string; text: string; audioUrl?: string };
 type PlayerApi = {
   play: (tracks: Track[]) => void;
   toggle: () => void;
@@ -118,6 +119,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
     window.speechSynthesis.cancel();
     const track = state.tracks[state.index];
+    // Recorded tracks are played by the <audio> element below, not by the speech engine.
+    if (track?.audioUrl) return;
     if (!state.playing || !track) {
       stopSilentKeeper();
       return;
@@ -158,16 +161,108 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     return () => window.speechSynthesis.cancel();
   }, [state.playing, state.index, state.rate, state.tracks]);
 
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const current = state.tracks[state.index];
+  const recordedUrl = current?.audioUrl;
+  // Plays a recorded track through a real <audio playsinline> element. Unlike speech, this keeps going with the
+  // ringer on Silent and with the screen locked, and the lock screen controls come from MediaSession.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (!recordedUrl) {
+      if (!audio.paused) audio.pause();
+      return;
+    }
+    if (audio.dataset.src !== recordedUrl) {
+      audio.dataset.src = recordedUrl;
+      audio.src = recordedUrl;
+    }
+    audio.playbackRate = state.rate;
+    if (state.playing) {
+      if (audio.paused) audio.play().catch(() => setState((value) => ({ ...value, playing: false })));
+    } else if (!audio.paused) {
+      audio.pause();
+    }
+    const session = navigator.mediaSession;
+    if (session && state.playing) {
+      session.metadata = new MediaMetadata({ title: "Ticq 7am Brief", artist: "Ticq", album: current?.title ?? "Your 7am Brief" });
+      session.playbackState = "playing";
+      try {
+        session.setActionHandler("play", () => setState((value) => ({ ...value, playing: true })));
+        session.setActionHandler("pause", () => setState((value) => ({ ...value, playing: false })));
+        session.setActionHandler("seekbackward", () => { audio.currentTime = Math.max(0, audio.currentTime - 15); });
+        session.setActionHandler("seekforward", () => { audio.currentTime = Math.min(audio.duration || Infinity, audio.currentTime + 15); });
+        session.setActionHandler("seekto", (details) => { if (typeof details.seekTime === "number") audio.currentTime = details.seekTime; });
+      } catch {
+        /* some browsers reject handlers */
+      }
+    } else if (session) {
+      session.playbackState = "paused";
+    }
+  }, [recordedUrl, state.playing, state.rate, current?.title]);
+
+  const audioEvents = {
+    onTimeUpdate: () => {
+      const audio = audioRef.current;
+      if (!audio || !audio.duration || !recordedUrl) return;
+      setState((value) => ({ ...value, progress: Math.min(1, audio.currentTime / audio.duration) }));
+      try {
+        navigator.mediaSession?.setPositionState({ duration: audio.duration, playbackRate: audio.playbackRate, position: audio.currentTime });
+      } catch {
+        /* position state is optional */
+      }
+    },
+    onEnded: () => {
+      setState((value) => {
+        if (value.index + 1 >= value.tracks.length) return { ...value, playing: false, progress: 1 };
+        return { ...value, index: value.index + 1, progress: 0 };
+      });
+    },
+    // A pause from the lock screen or headphones arrives here, and the app's own state follows it.
+    onPause: () => {
+      const audio = audioRef.current;
+      if (audio && !audio.ended && recordedUrl) setState((value) => (value.playing ? { ...value, playing: false } : value));
+    },
+    onPlay: () => {
+      if (recordedUrl) setState((value) => (value.playing ? value : { ...value, playing: true }));
+    },
+    // If the recording cannot load, drop it and read the same text with the device voice instead.
+    onError: () => {
+      if (!recordedUrl) return;
+      setState((value) => ({
+        ...value,
+        tracks: value.tracks.map((item) => (item.audioUrl === recordedUrl ? { ...item, audioUrl: undefined } : item)),
+      }));
+    },
+  };
 
   const api: PlayerApi = {
     state,
     // startSilentKeeper must run inside the tap itself so iOS allows the audio session to switch.
     play: (tracks) => {
-      startSilentKeeper();
+      const first = tracks[0];
+      if (first?.audioUrl && audioRef.current) {
+        // Recorded audio must also be started inside the tap, or iOS refuses to play it.
+        stopSilentKeeper();
+        const audio = audioRef.current;
+        if (audio.dataset.src !== first.audioUrl) {
+          audio.dataset.src = first.audioUrl;
+          audio.src = first.audioUrl;
+        }
+        audio.currentTime = 0;
+        audio.playbackRate = state.rate;
+        audio.play().catch(() => setState((value) => ({ ...value, playing: false })));
+      } else {
+        startSilentKeeper();
+      }
       setState((current) => ({ ...current, tracks, index: 0, playing: true, progress: 0 }));
     },
     toggle: () => {
-      if (!state.playing) startSilentKeeper();
+      const audio = audioRef.current;
+      if (recordedUrl && audio) {
+        if (state.playing) audio.pause();
+        else audio.play().catch(() => setState((value) => ({ ...value, playing: false })));
+      } else if (!state.playing) startSilentKeeper();
       else stopSilentKeeper();
       setState((current) => ({ ...current, playing: !current.playing }));
     },
@@ -180,6 +275,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   return (
     <PlayerContext.Provider value={api}>
       {children}
+      <audio ref={audioRef} playsInline preload="none" aria-hidden="true" style={{ display: "none" }} {...audioEvents} />
       {track ? (
         <div className="player" role="region" aria-label="Audio player">
           <button type="button" className="player-main" style={{ background: "transparent", color: "inherit", border: 0, textAlign: "left" }} onClick={() => setState((current) => ({ ...current, expanded: true }))}>

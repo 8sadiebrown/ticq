@@ -8,6 +8,7 @@ import { buildBriefScripts, wordCount } from "@/lib/engine/market";
 import { scoreImpact } from "@/lib/engine/stories";
 import { longDate, money } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
+import { getTodaysBriefAudio } from "@/lib/tts/brief-audio";
 import { greetingForHour, zonedParts } from "@/lib/engine/time";
 
 export const metadata = { title: "Your 7am Brief" };
@@ -56,13 +57,18 @@ async function Brief({ searchParams }: { searchParams: Promise<{ open?: string; 
     stories: stories.map((story) => ({ headline: story.headline, takeaway: story.takeaway })),
     portfolioLine: world.today.takeaway,
   });
-  const minutes = Math.max(2, Math.round(wordCount(scripts.full) / 150));
-  const fullTracks = [
+  // When the morning job has made today's shared MP3, "Play brief" plays that recording instead of the phone's voice.
+  const recording = await getTodaysBriefAudio(now).catch(() => null);
+  const minutes = Math.max(2, Math.round(wordCount(recording?.script ?? scripts.full) / 150));
+  const spokenTracks = [
     { id: "intro", title: "Your 7am Brief", text: `${hello} ${first}. This is your Ticq 7am Brief for ${dateLabel}.` },
     ...stories.map((story) => ({ id: story.id, title: story.headline, text: `${story.headline}. ${story.takeaway} ${story.meansForYou}` })),
     { id: "book", title: "Your portfolio today", text: `${world.today.takeaway} ${world.today.meansForYou}` },
     { id: "outro", title: "Close", text: "That is your 7am Brief. Ticq is educational. It is not investment advice." },
   ];
+  const fullTracks = recording
+    ? [{ id: "recording", title: "Your 7am Brief", text: recording.script, audioUrl: recording.url }]
+    : spokenTracks;
   const top = stories.slice(0, 3);
   const groups = new Map<string, typeof stories>();
   for (const story of stories.slice(3)) {

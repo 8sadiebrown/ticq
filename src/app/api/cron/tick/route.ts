@@ -5,6 +5,10 @@ import { buildWeeklyRecap } from "@/lib/engine/portfolio";
 import { bootstrap } from "@/lib/seed";
 import { loadWorld } from "@/lib/world";
 import type { UserRecord } from "@/lib/auth";
+import { runBriefAudioTick } from "@/lib/tts/brief-audio";
+
+// Making the daily audio waits on ElevenLabs, so give the tick room.
+export const maxDuration = 60;
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -95,5 +99,13 @@ export async function GET(request: Request) {
       console.error(`tick failed for user ${user.id}`, error);
     }
   }
-  return Response.json({ ok: true, delivered });
+  // One shared MP3 for the day's brief. Does nothing unless TTS_ENABLED=true and it is the morning window.
+  let audio: { status: string } = { status: "off" };
+  try {
+    audio = await runBriefAudioTick(process.env, now);
+  } catch (error) {
+    console.error("brief audio tick failed", error);
+    audio = { status: "error" };
+  }
+  return Response.json({ ok: true, delivered, audio: audio.status });
 }

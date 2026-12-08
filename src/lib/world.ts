@@ -34,6 +34,18 @@ async function docs<T>(kind: string): Promise<Doc<T>[]> {
   return rows.map((row) => ({ id: row.id, payload: JSON.parse(row.payload) as T }));
 }
 
+/** Stories that do not depend on who is asking: the same list the brief starts from, minus per-user symbols. */
+export async function loadSharedStories() {
+  await io();
+  await bootstrap();
+  const storyDocs = await docs<StoryDoc & { publishedAt: string }>("story");
+  const overlaid = await overlayFinnhub({ quotes: {}, stories: storyDocs.map((row) => row.payload), earnings: [], symbols: [] });
+  const now = new Date();
+  return [...overlaid.stories].sort(
+    (a, b) => Number(Boolean(b.live)) - Number(Boolean(a.live)) || scoreImpact(b, now) - scoreImpact(a, now),
+  );
+}
+
 export async function loadWorld(user: UserRecord, book?: string | null) {
   await io();
   await bootstrap();

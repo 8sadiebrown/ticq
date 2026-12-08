@@ -46,8 +46,9 @@ export function llmConfigured(env: Env): boolean {
   return Boolean(env.LLM_API_KEY || env.OPENAI_API_KEY);
 }
 
+/** True when ElevenLabs is set up and switched on. Without it the app reads the brief with the device voice. */
 export function ttsConfigured(env: Env): boolean {
-  return Boolean(env.TTS_API_KEY || env.ELEVENLABS_API_KEY || env.LLM_API_KEY || env.OPENAI_API_KEY);
+  return env.TTS_ENABLED === "true" && Boolean(env.ELEVENLABS_API_KEY);
 }
 
 export type Summary = {
