@@ -4,6 +4,7 @@ import path from "node:path";
 const secretNames = [
   "FINNHUB_API_KEY",
   "TWELVEDATA_API_KEY",
+  "SEC_CONTACT_EMAIL",
   "FRED_API_KEY",
   "NEWSAPI_KEY",
   "POLYGON_API_KEY",

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { secUserAgent } from "./sec-ua";
+
 import { database, get, run } from "./db";
 import {
   buildFinancials,
@@ -25,8 +27,6 @@ import {
  * spacing plus a per-second counter in the database shared by all server instances), and results are cached in
  * the database: the ticker map, submissions and company facts for a day, extracted filing sections forever.
  */
-/** SEC's documented format: an app or company name, then a contact email. */
-export const SEC_USER_AGENT = "Ticq 8sadiebrown@users.noreply.github.com";
 const PER_SECOND = 8;
 const DAY_MS = 86_400_000;
 const RATE_KEY = "sec_rate";
@@ -100,11 +100,13 @@ async function setBlock(ms: number, reason: string) {
 
 /** One SEC request: identified, limited, and stopped for a while if SEC says it is being refused. */
 export async function secFetch(url: string, timeoutMs = 12_000): Promise<SecResult> {
+  const userAgent = secUserAgent();
+  if (!userAgent) return { ok: false, status: 0, blocked: false };
   if (await secBlocked()) return { ok: false, status: 403, blocked: true };
   await spaced();
   if (!(await reserveSecond())) return { ok: false, status: 0, blocked: false };
   try {
-    const response = await fetch(url, { headers: { "User-Agent": SEC_USER_AGENT, Accept: "application/json, text/html;q=0.9, */*;q=0.5" }, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+    const response = await fetch(url, { headers: { "User-Agent": userAgent, Accept: "application/json, text/html;q=0.9, */*;q=0.5" }, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
     if (response.status === 403 || response.status === 429) {
       const body = await response.text().catch(() => "");
       const undeclared = /Undeclared Automated Tool/i.test(body);
