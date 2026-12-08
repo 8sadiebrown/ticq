@@ -59,7 +59,7 @@ export async function loadWorld(user: UserRecord, book?: string | null) {
         [user.id],
       ),
       all<{ id: string; ticker: string; kind: string; threshold: number | null; forms: string | null; enabled: number }>(
-        "select * from alert_rules where user_id = ?",
+        "select * from alert_rules where user_id = ? order by kind, ticker",
         [user.id],
       ),
       get<{ payload: string }>("select payload from documents where kind = 'club' and id = 'campus'"),

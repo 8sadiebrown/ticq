@@ -152,7 +152,7 @@ async function seed(): Promise<void> {
         0,
         1,
         1,
-        "dark",
+        "system",
         4,
         isoDaysAgo(1, now).slice(0, 10),
         JSON.stringify(["first-quiz", "streak-3", "first-lesson"]),

@@ -59,7 +59,7 @@ export async function GET(request: Request) {
         id: rule.id,
         ticker: rule.ticker,
         kind: rule.kind as "pct_move",
-        threshold: rule.threshold === null ? undefined : Number(rule.threshold),
+        threshold: rule.kind === "pct_move" && rule.ticker === "*" ? user.alert_move : rule.threshold === null ? undefined : Number(rule.threshold),
         forms: rule.forms?.split(","),
       })),
       positions: world.positions,

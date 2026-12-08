@@ -172,3 +172,32 @@ function labelFor(kind: AlertKind): string {
       return kind;
   }
 }
+
+/** Plain-English name for a stored rule, shown on the Alerts page. */
+export function ruleLabel(
+  rule: { kind: string; ticker: string; threshold?: number | string | null; forms?: string | null },
+  userMove = 0.03,
+): string {
+  const who = rule.ticker === "*" ? "anything you hold or watch" : rule.ticker;
+  const threshold = rule.threshold === null || rule.threshold === undefined || rule.threshold === "" ? undefined : Number(rule.threshold);
+  switch (rule.kind) {
+    case "pct_move": {
+      const pct = rule.ticker === "*" ? userMove : (threshold ?? userMove);
+      return `Big move: ${who} moves ${Math.round(pct * 1000) / 10}% or more in a day`;
+    }
+    case "news_impact":
+      return `News that may matter: high-confidence stories about ${who}`;
+    case "filing":
+      return `Filings: ${rule.forms ? rule.forms.split(",").join(", ") : "new filings"} for ${who}`;
+    case "earnings":
+      return `Earnings: updates for ${who}`;
+    case "price_above":
+      return `Price alert: ${who} reaches ${threshold ?? "?"} or higher`;
+    case "price_below":
+      return `Price alert: ${who} falls to ${threshold ?? "?"} or lower`;
+    case "unusual_volume":
+      return `Unusual volume in ${who}`;
+    default:
+      return `${rule.kind.replace(/_/g, " ")}: ${who}`;
+  }
+}

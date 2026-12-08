@@ -260,3 +260,31 @@ th { color: var(--faint); font-size: 12px; font-weight: 650; letter-spacing: 0.0
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* Touch targets: native checkboxes are 13px, too small for a thumb. The whole row is the tap area. */
+input[type="checkbox"], input[type="radio"] { width: 24px; height: 24px; flex: none; accent-color: var(--accent); margin: 0; }
+label.row { min-height: 44px; }
+label.toggle-row { align-items: center; }
+label.toggle-row:has(input:disabled) { opacity: 0.6; }
+.chip { min-height: 36px; }
+.sub a, .nav a { -webkit-tap-highlight-color: transparent; }
+.watch-link { display: inline-block; padding: 10px 0; }
+
+/* Alert rule rows and the on/off switch */
+.rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.rule-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid var(--line); }
+.rule-row:first-child { border-top: 0; }
+.switch-wrap { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 44px; }
+.switch {
+  position: relative; width: 52px; height: 32px; border-radius: 999px; border: 0; padding: 0; flex: none;
+  background: var(--line); transition: background 0.15s; touch-action: manipulation;
+}
+.switch i { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: white; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform 0.15s; }
+.switch.on { background: var(--accent); }
+.switch.on i { transform: translateX(20px); }
+
+/* Wide tables scroll sideways inside the page instead of being cut off on a phone */
+@media (max-width: 900px) {
+  table:not(.holdings-table) { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+button, a, label, summary, select { touch-action: manipulation; }

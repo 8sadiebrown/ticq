@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { Pause, Play, Search, SkipBack, SkipForward, X } from "lucide-react";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useOptimistic, useState, useTransition, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { completeLesson, completeOnboarding, setView } from "@/lib/actions";
 import { splitGlossary } from "@/lib/engine/glossary";
 import { compoundGrowth } from "@/lib/engine/market";
@@ -425,10 +426,29 @@ export function OnboardingForm() {
 }
 
 export function ViewSwitch({ view }: { view: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [optimistic, setOptimistic] = useOptimistic(view, (_current: string, next: string) => next);
+  const [pending, startTransition] = useTransition();
   return (
-    <div className="row" role="group" aria-label="Portfolio view">
+    <div className="row" role="group" aria-label="Portfolio view" aria-busy={pending}>
       {(["practice", "real", "combined"] as const).map((item) => (
-        <button key={item} type="button" className={view === item ? "btn" : "pill"} onClick={() => setView(item)}>
+        <button
+          key={item}
+          type="button"
+          className={optimistic === item ? "btn" : "pill"}
+          aria-pressed={optimistic === item}
+          disabled={pending}
+          onClick={() => {
+            if (item === optimistic) return;
+            startTransition(async () => {
+              setOptimistic(item);
+              await setView(item);
+              // A ?book=practice in the address (left by a trade or import) would override the saved view.
+              router.replace(pathname);
+            });
+          }}
+        >
           {item === "practice" ? "Practice" : item === "real" ? "Real" : "Combined"}
         </button>
       ))}

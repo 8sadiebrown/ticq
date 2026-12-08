@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { all } from "@/lib/db";
 import { PlayerProvider } from "@/components/client";
+import { ThemeSync } from "@/components/controls";
 import { Mark } from "@/components/mark";
 import { Shell } from "@/components/shell";
 import { finnhubEnabled } from "@/lib/finnhub/client";
@@ -40,6 +41,7 @@ async function Gate({ children }: { children: ReactNode }) {
   const unread = await all<{ n: number }>("select count(*) as n from notifications where user_id = ? and read = 0", [user.id]);
   return (
     <PlayerProvider>
+      <ThemeSync theme={user.theme} />
       <Shell path={path} name={user.name} unread={Number(unread[0]?.n ?? 0)} live={finnhubEnabled()}>
         {children}
       </Shell>

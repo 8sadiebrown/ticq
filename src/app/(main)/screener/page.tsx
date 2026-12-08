@@ -55,7 +55,7 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
         <tbody>
           {rows.map((row) => (
             <tr key={row.ticker}>
-              <td><Link href={`/watchlist/${row.ticker}`}><strong>{row.ticker}</strong> {row.name}</Link></td>
+              <td><Link className="watch-link" href={`/watchlist/${row.ticker}`}><strong>{row.ticker}</strong> {row.name}</Link></td>
               <td>{row.sector}</td>
               <td className="num">{compact(row.marketCap)}</td>
               <td className="num">{row.pe ?? "—"}</td>

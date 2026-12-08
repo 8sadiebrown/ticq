@@ -53,7 +53,7 @@ export async function signup(formData: FormData) {
       use_practice, use_real, portfolio_view, alert_move, quiet_start, quiet_end,
       notify_push, notify_email, notify_in_app, onboarding_complete, theme, streak,
       last_quiz_date, badges, lessons_done, target_allocation, created_at
-    ) values (?, ?, ?, ?, ?, '[]', '[]', 'new', 0, 0, 'combined', 0.03, 22, 7, 1, 0, 1, 0, 'dark', 0, null, '[]', '[]', '{}', ?)`,
+    ) values (?, ?, ?, ?, ?, '[]', '[]', 'new', 0, 0, 'combined', 0.03, 22, 7, 1, 0, 1, 0, 'system', 0, null, '[]', '[]', '{}', ?)`,
     [id, email, name, hashPassword(password), "America/New_York", new Date().toISOString()],
   );
   (await cookies()).set(SESSION_COOKIE, await signSession(id), cookieOptions());
@@ -63,6 +63,37 @@ export async function signup(formData: FormData) {
 export async function logout() {
   (await cookies()).delete(SESSION_COOKIE);
   redirect("/");
+}
+
+
+const DEFAULT_RULES: [string, string, number | null, string | null][] = [
+  ["pct_move", "*", null, null],
+  ["news_impact", "*", null, null],
+  ["filing", "*", null, "8-K,10-Q,4"],
+  ["earnings", "*", null, null],
+];
+
+/** New accounts used to start with no alert rules, so no alert could ever fire. */
+async function ensureDefaultRules(userId: string, moveThreshold: number) {
+  const existing = await get("select id from alert_rules where user_id = ? limit 1", [userId]);
+  if (existing) return;
+  for (const [kind, ticker, threshold, forms] of DEFAULT_RULES) {
+    await run("insert or ignore into alert_rules (id, user_id, ticker, kind, threshold, forms, enabled) values (?, ?, ?, ?, ?, ?, 1)", [
+      `${userId}:${kind}:${ticker}`,
+      userId,
+      ticker,
+      kind,
+      kind === "pct_move" ? moveThreshold : threshold,
+      forms,
+    ]);
+  }
+}
+
+export async function setRuleEnabled(ruleId: string, enabled: boolean) {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  await run("update alert_rules set enabled = ? where id = ? and user_id = ?", [enabled ? 1 : 0, ruleId, user.id]);
+  await refresh();
 }
 
 export async function completeOnboarding(input: {
@@ -102,6 +133,7 @@ export async function completeOnboarding(input: {
   for (const ticker of input.tickers) {
     await run("insert into watchlist (user_id, ticker) values (?, ?) on conflict(user_id, ticker) do nothing", [user.id, ticker.toUpperCase()]);
   }
+  await ensureDefaultRules(user.id, user.alert_move);
   await refresh();
   redirect("/brief");
 }
@@ -133,6 +165,9 @@ export async function saveSettings(formData: FormData) {
       user.id,
     ],
   );
+  const move = Number(formData.get("alert_move") || 3) / 100;
+  await ensureDefaultRules(user.id, move);
+  await run("update alert_rules set threshold = ? where user_id = ? and kind = 'pct_move' and ticker = '*'", [move, user.id]);
   if (practice && !(await get("select id from portfolios where user_id = ? and kind = 'practice'", [user.id]))) {
     await run("insert into portfolios (id, user_id, kind, cash) values (?, ?, 'practice', 10000)", [randomUUID(), user.id]);
   }
@@ -248,11 +283,33 @@ export async function importHoldings(formData: FormData) {
 export async function toggleWatch(formData: FormData) {
   const user = await currentUser();
   if (!user) redirect("/login");
-  const ticker = String(formData.get("ticker") || "").toUpperCase();
+  const ticker = String(formData.get("ticker") || "").trim().toUpperCase();
   if (!ticker) return;
   const existing = await get("select ticker from watchlist where user_id = ? and ticker = ?", [user.id, ticker]);
   if (existing) await run("delete from watchlist where user_id = ? and ticker = ?", [user.id, ticker]);
   else await run("insert into watchlist (user_id, ticker) values (?, ?)", [user.id, ticker]);
+  await refresh();
+}
+
+/** Adds a name Ticq has data for. Anything else comes back with a plain message instead of an empty card. */
+export async function addWatch(formData: FormData) {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  const ticker = String(formData.get("ticker") || "").trim().toUpperCase();
+  if (!ticker) redirect("/watchlist?error=empty");
+  const known = await get("select ticker from quotes where ticker = ?", [ticker]);
+  if (!known) redirect(`/watchlist?error=unknown&t=${encodeURIComponent(ticker.slice(0, 12))}`);
+  await run("insert into watchlist (user_id, ticker) values (?, ?) on conflict(user_id, ticker) do nothing", [user.id, ticker]);
+  await refresh();
+  redirect("/watchlist");
+}
+
+export async function removeWatch(formData: FormData) {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  const ticker = String(formData.get("ticker") || "").trim().toUpperCase();
+  if (!ticker) return;
+  await run("delete from watchlist where user_id = ? and ticker = ?", [user.id, ticker]);
   await refresh();
 }
 
