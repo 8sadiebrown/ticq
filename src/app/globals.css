@@ -227,6 +227,9 @@ th { color: var(--faint); font-size: 12px; font-weight: 650; letter-spacing: 0.0
 @media (max-width: 900px) {
   .shell { grid-template-columns: 1fr; }
   .side { display: none; }
+  /* Anchor jumps, focus and scrollIntoView stop short of the fixed bottom nav instead of landing behind it. */
+  html { scroll-padding-bottom: calc(var(--nav) + 24px + env(safe-area-inset-bottom)); }
+  details, .filing-card, .panel { scroll-margin-bottom: calc(var(--nav) + 24px + env(safe-area-inset-bottom)); }
   .main { padding: 16px 16px calc(var(--nav) + 88px + env(safe-area-inset-bottom)); }
   .mobile-nav {
     display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; z-index: 45;
