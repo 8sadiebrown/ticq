@@ -25,7 +25,8 @@ import {
  * spacing plus a per-second counter in the database shared by all server instances), and results are cached in
  * the database: the ticker map, submissions and company facts for a day, extracted filing sections forever.
  */
-export const SEC_USER_AGENT = "Ticq/1.0 (contact: 8sadiebrown@users.noreply.github.com)";
+/** SEC's documented format: an app or company name, then a contact email. */
+export const SEC_USER_AGENT = "Ticq 8sadiebrown@users.noreply.github.com";
 const PER_SECOND = 8;
 const DAY_MS = 86_400_000;
 const RATE_KEY = "sec_rate";

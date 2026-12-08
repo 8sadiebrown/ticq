@@ -182,7 +182,12 @@ async function Body({ params, searchParams }: { params: Promise<Params>; searchP
 
   const fin = data.financials;
   const risks = data.sections10K?.ai?.risks ?? [];
-  const checklist = buildChecklist({ fin, pe: data.metric?.pe ?? null, risks, news: data.news });
+  const named = matchingFeedItems(data.news.map((item) => ({ id: item.id, source: item.source, sourceName: item.source, headline: item.headline, summary: "", url: item.url, publishedAt: item.publishedAt })), ticker, data.name);
+  const newsForChecklist = named.length ? [...named, ...data.news.filter((item) => !named.some((n) => n.id === item.id))] : data.news;
+  const allChecks = buildChecklist({ fin, pe: data.metric?.pe ?? null, risks, news: newsForChecklist });
+  // Without SEC data most checks are empty; list those briefly instead of repeating "not available".
+  const checklist = fin ? allChecks : allChecks.filter((item) => item.finding);
+  const waiting = fin ? [] : allChecks.filter((item) => !item.finding);
   const change = data.quote ? data.quote.price / data.quote.prevClose - 1 : null;
   const watching = world.watch.includes(ticker);
   const holding = world.holdings.find((row) => row.ticker === ticker);
@@ -223,7 +228,7 @@ async function Body({ params, searchParams }: { params: Promise<Params>; searchP
       {data.secUnavailable ? <p className="panel small muted">SEC data is unavailable right now, so financials and filings may be missing or out of date. Try again later.</p> : null}
       {!data.entry && data.secMapAvailable ? <p className="panel small muted">This ticker isn&apos;t in SEC&apos;s company list (funds and many non-US companies aren&apos;t), so there are no filings or financials to show.</p> : null}
 
-      <Fold id="checklist" title="Before you invest" hint="9 things worth checking" open>
+      <Fold id="checklist" title="Before you invest" hint={`${allChecks.length} things worth checking`} open>
         <ol className="checklist">
           {checklist.map((item) => (
             <li key={item.id}>
@@ -233,6 +238,7 @@ async function Body({ params, searchParams }: { params: Promise<Params>; searchP
             </li>
           ))}
         </ol>
+        {waiting.length ? <p className="small muted">Also worth checking once SEC data is available: {waiting.map((item) => item.question.replace(/\?$/, "").toLowerCase()).join("; ")}.</p> : null}
         {data.latest10K && !risks.length ? <p className="faint tiny">Top risks appear here once the latest annual report has been summarized.</p> : null}
         <p className="disclaimer">{NOT_ADVICE}</p>
       </Fold>
