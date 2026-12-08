@@ -516,7 +516,7 @@ export function explainAlert(title: string, body: string, ticker: string | null)
   };
 }
 
-export function explainMetric(metric: "pe" | "dividend" | "beta" | "earnings" | "sample" | "live" | "unannounced"): Why {
+export function explainMetric(metric: "pe" | "dividend" | "beta" | "earnings" | "live" | "unannounced"): Why {
   const copy: Record<typeof metric, Why> = {
     pe: {
       line: "P/E is the price divided by profit, so a higher number can mean investors are paying more for each dollar of earnings.",
@@ -530,18 +530,13 @@ export function explainMetric(metric: "pe" | "dividend" | "beta" | "earnings" | 
     },
     beta: {
       line: "Beta is how much this stock has tended to move with a factor. A higher beta can mean a bumpier ride.",
-      detail: "Ticq estimates beta from sample return history when a live factor history is not available.",
+      detail: "Portfolio beta is measured against the S&P 500 (SPY) from real daily closes. A company's factor sensitivities in the impact maps are modeled estimates.",
       meansForYou: "It describes the past relationship. It does not predict tomorrow.",
     },
     earnings: {
       line: "The earnings date is when the company is due to report. The shares can move more around that day.",
       detail: "Dates slip. A date on the calendar is a plan, not a result.",
       meansForYou: "Knowing the date helps you expect a jumpy day. It does not say whether the report will please investors.",
-    },
-    sample: {
-      line: "Sample means this figure is an illustration, not a live market print.",
-      detail: "Sample calendars, fundamentals, and risk history stay in place when a free data plan does not include them.",
-      meansForYou: "Treat the shape as a lesson. Do not treat the level as today's price.",
     },
     live: {
       line: "Live means this figure came from the market feed. It can change, and it is not a target.",
@@ -564,7 +559,7 @@ export function explainMarketMove(group: string, name: string, changePct: number
       line: changePct >= 0
         ? "Energy producers often lean up when oil rises, and airlines can lean down because fuel is a cost."
         : "Cheaper oil can help airlines on fuel costs, and it can lean against producers.",
-      detail: `${name} is ${way} ${(Math.abs(changePct) * 100).toFixed(1)}% in this sample snapshot.`,
+      detail: `${name} is ${way} ${(Math.abs(changePct) * 100).toFixed(1)}% right now.`,
       meansForYou: "If you hold an airline or an oil producer, this is often the theme that connects them.",
     };
   }

@@ -59,7 +59,7 @@ export function ago(iso: string | null | undefined, now = new Date()): string {
   return `${Math.round(hours / 24)}d`;
 }
 
-/** Sample stories carry a placeholder source and an example.com link; neither is shown as a real byline. */
+/** A placeholder link is never shown as a real byline. */
 export function isPlaceholderSource(source: string | null | undefined, url?: string | null): boolean {
   return /^sample\b/i.test(source ?? "") || /example\.com/i.test(url ?? "");
 }

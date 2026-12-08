@@ -1,3 +1,4 @@
+import { friendlyDollars } from "@/lib/engine/units";
 import { Suspense, type ReactNode } from "react";
 import { after } from "next/server";
 import Link from "next/link";
@@ -127,8 +128,8 @@ function FilingSummary({ title, filing, doc }: { title: string; filing: Filing; 
               <h4>{SECTION_TITLE[id]}</h4>
               {bullets?.length ? (
                 <>
-                  <ul className="bullets">{bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul>
-                  {doc.means?.[id] ? <p className="means small"><strong>What this means for you:</strong> {doc.means[id]}</p> : null}
+                  <ul className="bullets">{bullets.map((bullet) => <li key={bullet}>{friendlyDollars(bullet)}</li>)}</ul>
+                  {doc.means?.[id] ? <p className="means small"><strong>What this means for you:</strong> {friendlyDollars(doc.means[id])}</p> : null}
                 </>
               ) : (
                 <>

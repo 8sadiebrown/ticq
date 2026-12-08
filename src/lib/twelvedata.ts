@@ -166,6 +166,16 @@ export async function cachedCloses(tickers: string[]): Promise<Record<string, nu
   return out;
 }
 
+/** Stored daily bars only (never a request), with their dates; used for portfolio risk. */
+export async function cachedBars(tickers: string[]): Promise<Record<string, Bar[]>> {
+  const out: Record<string, Bar[]> = {};
+  for (const ticker of tickers) {
+    const stored = await readStored(normalize(ticker), "daily");
+    if (stored?.status === "ok") out[ticker] = stored.bars;
+  }
+  return out;
+}
+
 /** Fill in daily bars for tickers whose stored copy is out of date, at most `max` requests (the cron and `after()` use this). */
 export async function warmDaily(tickers: string[], max: number): Promise<{ requested: number; ok: number }> {
   let requested = 0;

@@ -30,7 +30,7 @@ async function Body({ params, searchParams }: { params: Promise<{ ticker: string
   const world = await pageWorld();
   const base = world.companies[ticker];
   const quote = world.quotes[ticker];
-  // Names outside Ticq's sample universe open on the research page, which works for any US-listed company.
+  // Names outside Ticq's tracked list open on the research page, which works for any US-listed company.
   if (!base || !quote) redirect(`/research/${encodeURIComponent(ticker)}`);
   const company = { ...base };
   const liveCompany = await getCompanyLive(ticker).catch(() => null);
@@ -41,7 +41,7 @@ async function Body({ params, searchParams }: { params: Promise<{ ticker: string
     if (liveCompany.profile.marketCap) company.marketCap = liveCompany.profile.marketCap;
   }
   if (liveCompany?.metric) {
-    if (liveCompany.metric.pe) company.pe = liveCompany.metric.pe;
+    if (liveCompany.metric.pe) company.pe = liveCompany.metric.pe as number;
     if (liveCompany.metric.dividendYield !== null) company.dividendYield = liveCompany.metric.dividendYield;
   }
   const change = quote.price / quote.prev_close - 1;
@@ -54,10 +54,7 @@ async function Body({ params, searchParams }: { params: Promise<{ ticker: string
   after(() => ensureSummaries(liveNews.filter((story) => !story.summary).map((story) => ({ ...story, summary: rawNews.find((item) => item.id === story.id)?.summary ?? "" })), { budget: 4, deadlineMs: 20_000 }).catch(() => undefined));
   // Real article links for "Read full article" (Finnhub's company links are redirect pages).
   after(() => ensureLinks(liveNews.map((story) => ({ id: story.id, url: story.url, headline: story.headline, source: story.source })), { budget: 6, deadlineMs: 15_000 }).catch(() => undefined));
-  const filings = [
-    ...(liveCompany?.filings ?? []),
-    ...world.filings.filter((filing) => filing.ticker === ticker),
-  ].slice(0, 4);
+  const filings = (liveCompany?.filings ?? []).slice(0, 4);
   const earnings = world.earnings.filter((event) => event.ticker === ticker);
   const next = earnings.find((event) => event.status === "upcoming");
   const move = explainTickerMove({
@@ -86,7 +83,7 @@ async function Body({ params, searchParams }: { params: Promise<{ ticker: string
       <section className="panel chart-panel">
         <StockChart ticker={ticker} range={range} name={company.name} href={(next: Range) => `/watchlist/${ticker}?range=${next}`} />
         <div className="stats">
-          <div><span className="faint small">Market cap</span><strong className="num">{compact(company.marketCap)}</strong></div>
+          <div><span className="faint small">Market cap</span><strong className="num">{company.marketCap ? compact(company.marketCap) : "—"}</strong></div>
           <div><span className="faint small">P/E</span><strong className="num">{company.pe ? company.pe.toFixed(1) : "—"}</strong></div>
           <div><span className="faint small">Dividend</span><strong className="num">{company.dividendYield ? `${(company.dividendYield * 100).toFixed(1)}%` : "—"}</strong></div>
         </div>

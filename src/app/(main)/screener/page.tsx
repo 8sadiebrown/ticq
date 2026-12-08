@@ -1,8 +1,10 @@
 import { Suspense } from "react";
+import { after } from "next/server";
 import Link from "next/link";
 import { screenStocks } from "@/lib/engine/market";
 import { compact, signedPct } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
+import { readFundamentals, refreshFundamentals, UNIVERSE } from "@/lib/fundamentals";
 
 export const metadata = { title: "Screener" };
 
@@ -13,14 +15,18 @@ export default function Page({ searchParams }: { searchParams: Promise<Record<st
 async function Body({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const query = await searchParams;
   const world = await pageWorld();
+  const fundamentals = await readFundamentals();
+  const missing = UNIVERSE.filter((ticker) => !fundamentals[ticker]).length;
+  // Fundamentals refresh in the background, a few at a time, at most once a day per company.
+  after(() => refreshFundamentals(12).catch(() => undefined));
   const rows = screenStocks(
     world.universe.map((company) => ({
       ticker: company.ticker,
       name: company.name,
       sector: company.sector,
-      marketCap: company.marketCap,
-      pe: company.pe,
-      dividendYield: company.dividendYield,
+      marketCap: fundamentals[company.ticker]?.marketCap ?? null,
+      pe: fundamentals[company.ticker]?.pe ?? null,
+      dividendYield: fundamentals[company.ticker]?.dividendYield ?? null,
       changePct: company.changePct,
     })),
     {
@@ -36,7 +42,8 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
       <header>
         <p className="kicker">Screener</p>
         <h1>Find a company</h1>
-        <p className="muted">Filter the sample universe by sector, P/E, and dividend yield. Figures are demo fundamentals.</p>
+        <p className="muted">Filter {UNIVERSE.length} well-known U.S. companies by sector, P/E, and dividend yield. Market cap, P/E and yield are from Finnhub&apos;s company financials (refreshed daily); the day move is a live quote.</p>
+        {missing ? <p className="faint small">Still loading fundamentals for {missing} of {UNIVERSE.length} companies. Refresh in a minute.</p> : null}
       </header>
       <form className="row" action="/screener">
         <label className="field">Search<input name="q" defaultValue={query.q ?? ""} /></label>
@@ -57,10 +64,10 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
             <tr key={row.ticker}>
               <td><Link className="watch-link" href={`/watchlist/${row.ticker}`}><strong>{row.ticker}</strong> {row.name}</Link></td>
               <td>{row.sector}</td>
-              <td className="num">{compact(row.marketCap)}</td>
-              <td className="num">{row.pe ?? "—"}</td>
-              <td className="num">{(row.dividendYield * 100).toFixed(1)}%</td>
-              <td className={row.changePct >= 0 ? "up num" : "down num"}>{signedPct(row.changePct)}</td>
+              <td className="num">{row.marketCap ? compact(row.marketCap) : "—"}</td>
+              <td className="num">{row.pe ? row.pe.toFixed(1) : "—"}</td>
+              <td className="num">{row.dividendYield === null ? "—" : `${(row.dividendYield * 100).toFixed(1)}%`}</td>
+              <td className={(row.changePct ?? 0) >= 0 ? "up num" : "down num"}>{row.changePct === null ? "—" : signedPct(row.changePct)}</td>
             </tr>
           ))}
         </tbody>

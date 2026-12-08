@@ -409,7 +409,7 @@ export function buildInsights(input: {
         takeaway: `${position.ticker} is about ${Math.abs(Math.round(loss * 100))}% under the recorded cost.`,
         meansForYou:
           "In a taxable account, some people study whether a loss can offset other gains. Practice losses are not tax losses. This is not tax advice.",
-        detail: `Unrealized result is ${usd(totalPnl(position, quote))}. The lot is more than 30 days old in this sample, so a classroom discussion of wash-sale rules would note that selling and quickly repurchasing a substantially identical security can disallow a loss. Ticq does not tell you to sell.`,
+        detail: `Unrealized result is ${usd(totalPnl(position, quote))}. The lot is more than 30 days old, so a classroom discussion of wash-sale rules would note that selling and quickly repurchasing a substantially identical security can disallow a loss. Ticq does not tell you to sell.`,
       });
     }
   }
@@ -451,7 +451,7 @@ export function buildInsights(input: {
     insights.push({
       id: "risk",
       tone: "info",
-      takeaway: `Over this sample, ${input.scopeLabel.toLowerCase()} fell about ${Math.abs(Math.round(dd * 100))}% from a high point at the worst moment, and the annualized swing in daily moves is about ${Math.round(vol * 100)}%.`,
+      takeaway: `Over the price history available, ${input.scopeLabel.toLowerCase()} fell about ${Math.abs(Math.round(dd * 100))}% from a high point at the worst moment, and the annualized swing in daily moves is about ${Math.round(vol * 100)}%.`,
       meansForYou: "Bigger swings mean a balance can look very different from one month to the next. That is a description of the path, not a forecast.",
       detail: `Volatility is the sample standard deviation of daily returns × √252. Max drawdown is the worst peak-to-trough decline (${(dd * 100).toFixed(1)}%).${
         beta === null ? "" : ` Beta versus the benchmark series is ${beta.toFixed(2)}.`

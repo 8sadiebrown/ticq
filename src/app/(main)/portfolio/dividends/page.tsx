@@ -1,7 +1,9 @@
 import { Suspense } from "react";
+import { after } from "next/server";
 import { projectAnnualIncome } from "@/lib/engine/portfolio";
 import { money } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
+import { readFundamentals, refreshFundamentals } from "@/lib/fundamentals";
 
 export const metadata = { title: "Dividends" };
 
@@ -11,28 +13,34 @@ export default function Page({ searchParams }: { searchParams: Promise<{ book?: 
 
 async function Body({ searchParams }: { searchParams: Promise<{ book?: string }> }) {
   const world = await pageWorld((await searchParams).book);
+  const fundamentals = await readFundamentals();
+  after(() => refreshFundamentals(12).catch(() => undefined));
   const annual: Record<string, number> = {};
-  for (const company of Object.values(world.companies)) annual[company.ticker] = company.annualDps;
-  const income = projectAnnualIncome(world.positions, annual);
+  const unknown: string[] = [];
+  for (const position of world.positions) {
+    const dps = fundamentals[position.ticker]?.annualDps;
+    if (dps === undefined) unknown.push(position.ticker);
+    else annual[position.ticker] = dps ?? 0;
+  }
+  const income = projectAnnualIncome(world.positions.filter((position) => position.ticker in annual), annual);
   const total = income.reduce((sum, row) => sum + row.income, 0);
-  const upcoming = world.dividends.filter((row) => world.positions.some((position) => position.ticker === row.ticker));
   return (
     <div className="grid">
       <header>
         <p className="kicker">Dividends</p>
         <h1>{money(total)} a year, illustrated</h1>
-        <p className="muted">{world.label}. Practice cash is credited on pay dates in the simulator. Real holdings show the same income math without pretending a broker deposit arrived.</p>
+        <p className="muted">{world.label}. Illustration: shares you hold times the last 12 months of dividends per share (Finnhub company financials). Dividends can be cut or raised, so treat it as a description, not a promise. Ex-dividend and pay dates are not shown because there is no free source for them.</p>
+        {unknown.length ? <p className="faint small">Still loading dividend data for {unknown.join(", ")}.</p> : null}
       </header>
       <table>
-        <thead><tr><th>Ticker</th><th>Ex date</th><th>Pay date</th><th>Per share</th><th>Illustrated annual</th></tr></thead>
+        <thead><tr><th>Ticker</th><th>Shares</th><th>Dividend per share, past year</th><th>Illustrated annual</th></tr></thead>
         <tbody>
-          {upcoming.map((row) => (
-            <tr key={row.ticker + row.exDate}>
+          {income.map((row) => (
+            <tr key={row.ticker}>
               <td>{row.ticker}</td>
-              <td>{row.exDate}</td>
-              <td>{row.payDate}</td>
-              <td className="num">{money(row.cashPerShare, 2)}</td>
-              <td className="num">{money(income.find((item) => item.ticker === row.ticker)?.income ?? 0, 2)}</td>
+              <td className="num">{world.positions.find((position) => position.ticker === row.ticker)?.shares}</td>
+              <td className="num">{annual[row.ticker] ? money(annual[row.ticker], 2) : "No dividend"}</td>
+              <td className="num">{money(row.income, 2)}</td>
             </tr>
           ))}
         </tbody>

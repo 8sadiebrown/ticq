@@ -119,7 +119,7 @@ export function Shell({
         ) : null}
         <div id="content">{children}</div>
         <p className="disclaimer" style={{ margin: "28px auto 0", maxWidth: "var(--content)" }}>
-          {live ? "Quotes and headlines via Finnhub and the publishers named on each story; charts via Twelve Data; economy readings from FRED. Quotes can be delayed. Anything marked Sample is an illustration." : "Some quotes and stories are sample data while live data is unavailable."}{" "}
+          {live ? "Quotes and headlines via Finnhub and the publishers named on each story; charts via Twelve Data; economy readings from FRED. Quotes can be delayed." : "Live data is unavailable right now, so some sections may be empty."}{" "}
           Dollar impacts are estimates. Ticq is for education, not financial advice or a recommendation to buy or sell.
         </p>
       </div>

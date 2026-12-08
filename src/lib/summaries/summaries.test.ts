@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 import { bestMatches, composeSummary, ledeFragment, MAX_SUMMARY_WORDS, parseNewsRss, sentences, summaryFromPage, weakSummary } from "./extract";
 import { findSummary, type FetchLike } from "./fetcher";
 import { rankForBrief } from "./rank";
-import { withSampleSummaries } from "./sample";
+import { composeSummary as compose } from "./extract";
+
+function withSampleSummaries<T extends { headline: string }>(stories: T[]): T[] {
+  return stories.map((story) => {
+    const row = story as T & { summary?: string; detail?: string };
+    if (row.summary || !row.detail) return story;
+    const summary = compose(row.headline, [row.detail]);
+    return summary ? { ...story, summary } : story;
+  });
+}
 import { storySummary } from "../finnhub/merge";
 
 const ARTICLE = `<html><head>

@@ -1,11 +1,12 @@
 "use server";
 
 import { normalizeTheme } from "./theme";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
+import { cleanClubName, makeCode, normalizeCode } from "./engine/clubs";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { get, run } from "./db";
+import { all, get, run } from "./db";
 import { cookieOptions, SESSION_COOKIE, signSession } from "./session";
 import { hashPassword, verifyPassword } from "./passwords";
 import { parseLotsCsv, readLotDraft } from "./engine/lots";
@@ -428,4 +429,75 @@ export async function watchFromResearch(formData: FormData) {
   else await run("insert into watchlist (user_id, ticker) values (?, ?) on conflict(user_id, ticker) do nothing", [user.id, ticker]);
   await refresh();
   redirect(`/research/${encodeURIComponent(ticker)}${remove ? "" : "?watched=1"}`);
+}
+
+
+/**
+ * Investing clubs. A club ranks members by the return of their practice portfolio since they joined; real holdings
+ * never count. Members are shown by display name only.
+ */
+async function clubGate(): Promise<{ id: string; equity: number } | string> {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  if (user.id === "user_demo") return "Create your own account to start or join a club. The demo account is shared.";
+  const { loadWorld } = await import("./world");
+  const world = await loadWorld(user);
+  if (!world.hasPracticeBook) return "Start a practice portfolio first. Clubs rank practice portfolios.";
+  const practiceTickers = await all<{ ticker: string }>(
+    "select pos.ticker from positions pos join portfolios p on p.id = pos.portfolio_id where p.user_id = ? and p.kind = 'practice' and pos.shares > 0",
+    [user.id],
+  );
+  if (practiceTickers.some((row) => !world.quotes[row.ticker])) return "Prices are still loading. Try again in a minute.";
+  const existing = await get("select 1 as x from club_members where user_id = ?", [user.id]);
+  if (existing) return "You are already in a club. Leave it first to join another.";
+  return { id: user.id, equity: world.practiceEquity };
+}
+
+function clubUrl(error?: string) {
+  return `/portfolio?${error ? `clubError=${encodeURIComponent(error)}` : ""}#club`;
+}
+
+export async function createClub(formData: FormData) {
+  const name = cleanClubName(String(formData.get("name") || ""));
+  if (name.length < 3) redirect(clubUrl("Give your club a name of at least 3 characters."));
+  const gate = await clubGate();
+  if (typeof gate === "string") redirect(clubUrl(gate));
+  let code = "";
+  for (let attempt = 0; attempt < 8 && !code; attempt += 1) {
+    const candidate = makeCode((max) => randomInt(max));
+    if (!(await get("select 1 as x from clubs where code = ?", [candidate]))) code = candidate;
+  }
+  if (!code) redirect(clubUrl("Could not make a join code. Try again."));
+  const id = randomUUID();
+  const now = new Date().toISOString();
+  await run("insert into clubs (id, name, code, owner_id, created_at) values (?, ?, ?, ?, ?)", [id, name, code, gate.id, now]);
+  await run("insert into club_members (user_id, club_id, joined_at, start_equity) values (?, ?, ?, ?)", [gate.id, id, now, gate.equity]);
+  await refresh();
+  redirect(clubUrl());
+}
+
+export async function joinClub(formData: FormData) {
+  const code = normalizeCode(String(formData.get("code") || ""));
+  if (!code) redirect(clubUrl("Enter a join code."));
+  const club = await get<{ id: string }>("select id from clubs where code = ?", [code]);
+  if (!club) redirect(clubUrl("No club has that join code. Check it and try again."));
+  const gate = await clubGate();
+  if (typeof gate === "string") redirect(clubUrl(gate));
+  await run("insert into club_members (user_id, club_id, joined_at, start_equity) values (?, ?, ?, ?)", [gate.id, club.id, new Date().toISOString(), gate.equity]);
+  await refresh();
+  redirect(clubUrl());
+}
+
+export async function leaveClub() {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  const membership = await get<{ club_id: string }>("select club_id from club_members where user_id = ?", [user.id]);
+  if (membership) {
+    await run("delete from club_members where user_id = ?", [user.id]);
+    const left = await all<{ user_id: string }>("select user_id from club_members where club_id = ?", [membership.club_id]);
+    // An empty club (and its code) goes away.
+    if (!left.length) await run("delete from clubs where id = ?", [membership.club_id]);
+  }
+  await refresh();
+  redirect(clubUrl());
 }

@@ -26,21 +26,21 @@ export type EarningRow = {
 };
 
 export type LiveSources = {
-  quotes: "live" | "sample";
-  headlines: "live" | "sample";
-  earnings: "live" | "sample";
-  charts: "live" | "sample";
-  markets: "live" | "sample";
-  calendar: "sample";
+  quotes: "live" | "unavailable";
+  headlines: "live" | "unavailable";
+  earnings: "live" | "unavailable";
+  charts: "live" | "unavailable";
+  markets: "live" | "unavailable";
+  calendar: "live" | "unavailable";
 };
 
-export const SAMPLE_SOURCES: LiveSources = {
-  quotes: "sample",
-  headlines: "sample",
-  earnings: "sample",
-  charts: "sample",
-  markets: "sample",
-  calendar: "sample",
+export const UNAVAILABLE_SOURCES: LiveSources = {
+  quotes: "unavailable",
+  headlines: "unavailable",
+  earnings: "unavailable",
+  charts: "unavailable",
+  markets: "unavailable",
+  calendar: "unavailable",
 };
 
 export function applyQuotes(
@@ -148,7 +148,7 @@ export function mergeEarnings<T extends EarningRow>(
       status,
       epsActual: update.epsActual == null ? null : String(update.epsActual),
       epsEstimate: update.epsEstimate == null ? row.epsEstimate : String(update.epsEstimate),
-      summary: "Live Finnhub earnings date. The written sample note is replaced by this line.",
+      summary: "",
       live: true,
     };
   });
@@ -157,11 +157,11 @@ export function mergeEarnings<T extends EarningRow>(
     rows.push({
       ticker: update.ticker,
       when: update.when,
-      status: update.epsActual == null ? "upcoming" : "beat",
+      status: update.epsActual == null ? "upcoming" : update.epsEstimate != null && update.epsActual + 0.0001 < update.epsEstimate ? "miss" : "beat",
       epsActual: update.epsActual == null ? null : String(update.epsActual),
       epsEstimate: update.epsEstimate == null ? null : String(update.epsEstimate),
       guidance: null,
-      summary: "Live Finnhub earnings date. No sample writeup for this name.",
+      summary: "",
       live: true,
     } as T);
   }

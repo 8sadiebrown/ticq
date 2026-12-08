@@ -344,17 +344,6 @@ export function HeaderSearch() {
   );
 }
 
-export function SampleBanner({ live }: { live: boolean }) {
-  const [hidden, setHidden] = useState(false);
-  if (hidden) return null;
-  return (
-    <div className="demo">
-      <span>{live ? "Quotes, headlines, charts and economy readings are live. Anything marked Sample is an illustration." : "You are looking at sample data until a provider key is added."}</span>
-      <button type="button" className="btn-ghost" onClick={() => setHidden(true)}>Dismiss</button>
-    </div>
-  );
-}
-
 export function ImpactMap({
   stories,
 }: {

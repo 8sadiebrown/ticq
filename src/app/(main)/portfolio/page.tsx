@@ -12,10 +12,12 @@ import { lotTotals } from "@/lib/engine/lots";
 import { localDateKeyInZone, resolveTimeZone } from "@/lib/engine/time";
 import { money, signedPct } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
+import { loadClub, type MyClub } from "@/lib/clubs";
+import { createClub, joinClub, leaveClub } from "@/lib/actions";
 
 export const metadata = { title: "Portfolio" };
 
-type Query = { book?: string; error?: string; open?: string; ticker?: string };
+type Query = { book?: string; error?: string; open?: string; ticker?: string; clubError?: string };
 
 export default function Page({ searchParams }: { searchParams: Promise<Query> }) {
   return <Suspense fallback={<div className="grid"><div className="skeleton h" /><div className="skeleton block" /></div>}><Body searchParams={searchParams} /></Suspense>;
@@ -32,6 +34,42 @@ function shortDate(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 
+function ClubPanel({ club, error, meId }: { club: MyClub | null; error?: string; meId: string }) {
+  return (
+    <details className="panel panel-details" id="club" open={Boolean(error) || undefined}>
+      <summary>{club ? club.name : "Investing club"}</summary>
+      {error ? <p className="down small" role="alert">{error}</p> : null}
+      {club ? (
+        <>
+          <p className="faint small">Ranked by practice-portfolio return since each person joined. Real holdings never count. {club.memberCount === 1 ? "Share your join code so others can join." : null}</p>
+          <div className="list flush">
+            {club.standings.map((row) => (
+              <div key={row.userId} className="list-row">
+                <span>{row.rank ? `${row.rank}. ` : ""}{row.name}{row.userId === meId ? " (you)" : ""}</span>
+                <span className="num">{row.returnPct === null ? "Prices loading" : signedPct(row.returnPct)}</span>
+              </div>
+            ))}
+          </div>
+          <p className="faint small">Join code <span className="num">{club.code}</span> · {club.memberCount} {club.memberCount === 1 ? "member" : "members"}</p>
+          <form action={leaveClub}><button className="btn quiet" type="submit">Leave club</button></form>
+        </>
+      ) : (
+        <div className="grid">
+          <p className="muted small">Compete with friends on practice portfolios. Only display names are shown, and only practice returns count. Create a club to get a join code, or join one with a code a friend shared.</p>
+          <form className="row" action={createClub}>
+            <label className="field">Club name<input name="name" maxLength={40} required /></label>
+            <button className="btn" type="submit">Create a club</button>
+          </form>
+          <form className="row" action={joinClub}>
+            <label className="field">Join code<input name="code" maxLength={12} autoCapitalize="characters" required /></label>
+            <button className="btn" type="submit">Join</button>
+          </form>
+        </div>
+      )}
+    </details>
+  );
+}
+
 function shares(value: number): string {
   return value.toLocaleString("en-US", { maximumFractionDigits: 6 });
 }
@@ -43,6 +81,7 @@ function usd(value: number): string {
 async function Body({ searchParams }: { searchParams: Promise<Query> }) {
   const query = await searchParams;
   const world = await pageWorld(query.book);
+  const club = world.prefs.usePractice && world.hasPracticeBook ? await loadClub(world.user.id, world.quotes) : null;
   const today = localDateKeyInZone(new Date(), resolveTimeZone(world.user.timezone));
   const storyNotes = world.stories.map((story) => ({ headline: story.headline, takeaway: story.takeaway, detail: story.detail, direct: story.direct }));
   const marketChange = world.indexes.find((item) => item.id === "SPX")?.changePct ?? undefined;
@@ -276,18 +315,7 @@ async function Body({ searchParams }: { searchParams: Promise<Query> }) {
         </section>
       ) : null}
 
-      {world.prefs.usePractice && world.club ? (
-        <details className="panel panel-details">
-          <summary>{world.club.name}</summary>
-          <div className="list flush">
-            <div className="list-row"><span>You</span><span className="num">{world.practiceReturn === null ? "—" : signedPct(world.practiceReturn)}</span></div>
-            {world.club.members.map((member) => (
-              <div key={member.name} className="list-row"><span>{member.name}</span><span className="num">{signedPct(member.returnPct)}</span></div>
-            ))}
-          </div>
-          <p className="faint small">Join code <span className="num">{world.club.code}</span></p>
-        </details>
-      ) : null}
+      {world.prefs.usePractice && world.hasPracticeBook ? <ClubPanel club={club} error={query.clubError} meId={world.user.id} /> : null}
 
       <details className="panel panel-details" id="import">
         <summary>Import from a CSV</summary>

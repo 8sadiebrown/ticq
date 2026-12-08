@@ -1,7 +1,7 @@
 import { Suspense } from "react";
-import { Why } from "@/components/why";
-import { explainCalendarItem } from "@/lib/engine/explain";
-import { pageWorld } from "@/lib/page-world";
+import { after, connection } from "next/server";
+import { calendarStale, loadCalendar, refreshBoard } from "@/lib/board";
+import { FOMC_SOURCE } from "@/lib/engine/board";
 
 export const metadata = { title: "Calendar" };
 
@@ -9,39 +9,60 @@ export default function Page() {
   return <Suspense fallback={<p className="muted">Loading calendar…</p>}><Body /></Suspense>;
 }
 
+function dateLabel(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+}
+
 async function Body() {
-  const world = await pageWorld();
-  const high = world.calendar.filter((event) => event.importance === "high");
+  await connection();
+  const { events } = await loadCalendar();
+  if (await calendarStale()) after(() => refreshBoard().catch(() => undefined));
+  const today = new Date().toISOString().slice(0, 10);
+  const upcoming = events.filter((event) => event.date >= today);
+  const recent = events.filter((event) => event.date < today).reverse();
   return (
     <div className="grid">
       <header>
-        <p className="kicker">This week</p>
+        <p className="kicker">Economic calendar</p>
         <h1>Market movers</h1>
-        <p className="muted">Sample calendar, including prior and consensus. The free Finnhub plan does not supply this economic calendar, so it stays labeled sample data.</p>
+        <p className="muted">The big U.S. economic reports and Fed meetings coming up, and the ones just released. Dates come from the St. Louis Fed&apos;s FRED release calendar and the Federal Reserve&apos;s published meeting schedule.</p>
       </header>
-      <section className="panel">
-        <h2>This week&apos;s market movers</h2>
-        {high.map((event) => (
-          <div key={event.title}>
-            <p><strong>{event.title}</strong> · {event.why}</p>
-            <Why {...explainCalendarItem(event.title, event.category)} />
+      {events.length === 0 ? <p className="muted">The calendar is unavailable right now. Check back in a few minutes.</p> : null}
+      {upcoming.length ? (
+        <section className="grid" aria-labelledby="up">
+          <h2 id="up">Coming up</h2>
+          <div className="list">
+            {upcoming.map((event) => (
+              <div key={event.key} className="list-row">
+                <span style={{ minWidth: 0, flex: 1 }}>
+                  <span className="row-title">{event.title}</span>
+                  <span className="row-sub">{event.why}</span>
+                  <span className="row-sub faint small">{event.category} · {event.source}{event.note ? ` · ${event.note}` : ""}</span>
+                </span>
+                <span className="row-end"><span className="num strong">{dateLabel(event.date)}</span>{event.importance === "high" ? <span className="badge">Big one</span> : null}</span>
+              </div>
+            ))}
           </div>
-        ))}
-      </section>
-      <table>
-        <thead><tr><th>When</th><th>Event</th><th>Prior</th><th>Consensus</th><th>Actual</th></tr></thead>
-        <tbody>
-          {world.calendar.map((event) => (
-            <tr key={event.title}>
-              <td>{event.startsAt.slice(0, 10)}<div className="faint">{event.region}</div></td>
-              <td><strong>{event.title}</strong><div className="faint">{event.why}</div><Why {...explainCalendarItem(event.title, event.category)} /><span className="badge">{event.importance}</span></td>
-              <td className="num">{event.previous ?? "—"}</td>
-              <td className="num">{event.consensus ?? "—"}</td>
-              <td className="num">{event.actual ?? "—"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        </section>
+      ) : null}
+      {recent.length ? (
+        <section className="grid" aria-labelledby="past">
+          <h2 id="past">Just released</h2>
+          <div className="list">
+            {recent.map((event) => (
+              <div key={event.key} className="list-row">
+                <span style={{ minWidth: 0, flex: 1 }}>
+                  <span className="row-title">{event.title}</span>
+                  <span className="row-sub faint small">{event.category}</span>
+                </span>
+                <span className="row-end"><span className="num">{dateLabel(event.date)}</span></span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      <p className="faint small">Ticq does not show forecasts or &quot;consensus&quot; numbers because there is no free real source for them. Release dates are the agencies&apos; own schedules and can move. FOMC dates: <a href={FOMC_SOURCE} target="_blank" rel="noopener noreferrer">federalreserve.gov</a>. Release dates via FRED®; Ticq is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
     </div>
   );
 }

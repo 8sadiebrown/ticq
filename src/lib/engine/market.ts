@@ -92,10 +92,10 @@ export type ScreenerRow = {
   ticker: string;
   name: string;
   sector: string;
-  marketCap: number;
+  marketCap: number | null;
   pe: number | null;
-  dividendYield: number;
-  changePct: number;
+  dividendYield: number | null;
+  changePct: number | null;
 };
 
 export type ScreenerFilters = {
@@ -113,14 +113,15 @@ export function screenStocks(rows: ScreenerRow[], filters: ScreenerFilters): Scr
   const query = filters.query?.trim().toLowerCase();
   return rows.filter((row) => {
     if (filters.sector && row.sector !== filters.sector) return false;
-    if (filters.minCap !== undefined && row.marketCap < filters.minCap) return false;
-    if (filters.maxCap !== undefined && row.marketCap > filters.maxCap) return false;
+    // A row with no figure for an active filter cannot pass it.
+    if (filters.minCap !== undefined && (row.marketCap === null || row.marketCap < filters.minCap)) return false;
+    if (filters.maxCap !== undefined && (row.marketCap === null || row.marketCap > filters.maxCap)) return false;
     if (filters.maxPe !== undefined) {
       if (row.pe === null || row.pe > filters.maxPe) return false;
     }
-    if (filters.minYield !== undefined && row.dividendYield < filters.minYield) return false;
-    if (filters.minChange !== undefined && row.changePct < filters.minChange) return false;
-    if (filters.maxChange !== undefined && row.changePct > filters.maxChange) return false;
+    if (filters.minYield !== undefined && (row.dividendYield === null || row.dividendYield < filters.minYield)) return false;
+    if (filters.minChange !== undefined && (row.changePct === null || row.changePct < filters.minChange)) return false;
+    if (filters.maxChange !== undefined && (row.changePct === null || row.changePct > filters.maxChange)) return false;
     if (query && !`${row.ticker} ${row.name}`.toLowerCase().includes(query)) return false;
     return true;
   });
@@ -207,7 +208,7 @@ export function generateDailyQuiz(stories: QuizStory[], dateKey: string): QuizQu
         prompt: `How does Ticq label the tone of “${story.headline}”?`,
         choices,
         answerIndex: Math.max(0, choices.indexOf(story.sentiment)),
-        explain: `The sample label is ${story.sentiment}. Tone is a reading aid, not a trading signal.`,
+        explain: `The label is ${story.sentiment}. Tone is a reading aid, not a trading signal.`,
       };
     }
     const ticker = story.tickers[0] ?? "none";
@@ -218,7 +219,7 @@ export function generateDailyQuiz(stories: QuizStory[], dateKey: string): QuizQu
       prompt: `Which ticker is named in “${story.headline}”?`,
       choices,
       answerIndex: choices.indexOf(ticker),
-      explain: ticker === "none" ? "This sample story does not name a single ticker." : `${ticker} is the ticker attached to the sample story.`,
+      explain: ticker === "none" ? "This story does not name a single ticker." : `${ticker} is the ticker attached to the story.`,
     };
   });
 }
@@ -310,14 +311,14 @@ export function explainMove(input: {
 }): { takeaway: string; meansForYou: string; detail: string } {
   const direction = input.changePct >= 0 ? "up" : "down";
   const size = `${Math.abs(input.changePct * 100).toFixed(1)}%`;
-  const basis = input.live ? "on the live quote" : "in this sample";
+  const basis = input.live ? "on the live quote" : "at its last price";
   if (input.chains.length === 0) {
     return {
       takeaway: `${input.ticker} is ${direction} ${size} ${basis}, and no single story in the brief maps cleanly onto it.`,
       meansForYou: "Prices move for many reasons at once. When Ticq cannot draw a chain, it says so instead of inventing one.",
       detail: input.sectorChange === undefined
         ? "No sector comparison is loaded."
-        : `The related sector sample is ${input.sectorChange >= 0 ? "up" : "down"} ${Math.abs(input.sectorChange * 100).toFixed(1)}%.`,
+        : `The related sector fund is ${input.sectorChange >= 0 ? "up" : "down"} ${Math.abs(input.sectorChange * 100).toFixed(1)}%.`,
     };
   }
   return {

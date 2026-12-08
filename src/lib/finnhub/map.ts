@@ -29,17 +29,19 @@ export function mapProfile(json: unknown): LiveProfile | null {
   };
 }
 
-export type LiveMetric = { pe: number | null; dividendYield: number | null };
+export type LiveMetric = { pe: number | null; dividendYield: number | null; marketCap: number | null; annualDps: number | null };
 
 export function mapMetric(json: unknown): LiveMetric | null {
   if (!json || typeof json !== "object") return null;
   const metric = (json as { metric?: unknown }).metric;
   if (!metric || typeof metric !== "object") return null;
-  const row = metric as { peBasicExclExtraTTM?: unknown; peTTM?: unknown; dividendYieldIndicatedAnnual?: unknown };
+  const row = metric as { peBasicExclExtraTTM?: unknown; peTTM?: unknown; dividendYieldIndicatedAnnual?: unknown; marketCapitalization?: unknown; dividendPerShareAnnual?: unknown };
   const peRaw = typeof row.peBasicExclExtraTTM === "number" ? row.peBasicExclExtraTTM : row.peTTM;
   const pe = typeof peRaw === "number" && peRaw > 0 ? peRaw : null;
   const yieldPercent = typeof row.dividendYieldIndicatedAnnual === "number" ? row.dividendYieldIndicatedAnnual : null;
-  return { pe, dividendYield: yieldPercent !== null && yieldPercent >= 0 ? yieldPercent / 100 : null };
+  const cap = typeof row.marketCapitalization === "number" && row.marketCapitalization > 0 ? row.marketCapitalization * 1_000_000 : null;
+  const dps = typeof row.dividendPerShareAnnual === "number" && row.dividendPerShareAnnual >= 0 ? row.dividendPerShareAnnual : null;
+  return { pe, dividendYield: yieldPercent !== null && yieldPercent >= 0 ? yieldPercent / 100 : null, marketCap: cap, annualDps: dps };
 }
 
 export type LiveNews = {

@@ -121,6 +121,20 @@ CREATE TABLE IF NOT EXISTS quotes (
   volume REAL NOT NULL,
   avg_volume REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS clubs (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  code TEXT UNIQUE NOT NULL,
+  owner_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS club_members (
+  user_id TEXT PRIMARY KEY,
+  club_id TEXT NOT NULL,
+  joined_at TEXT NOT NULL,
+  start_equity REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS club_members_by_club ON club_members (club_id);
 CREATE TABLE IF NOT EXISTS alert_rules (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,

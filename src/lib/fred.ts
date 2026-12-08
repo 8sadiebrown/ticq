@@ -27,7 +27,7 @@ export async function readMacro(): Promise<MacroSnapshot | null> {
   }
 }
 
-async function fetchSeries(series: string, limit: number): Promise<{ ok: true; observations: Observation[] } | { ok: false; status: number }> {
+export async function fetchSeries(series: string, limit: number): Promise<{ ok: true; observations: Observation[] } | { ok: false; status: number }> {
   const params = new URLSearchParams({ series_id: series, api_key: process.env.FRED_API_KEY ?? "", file_type: "json", sort_order: "desc", limit: String(limit) });
   try {
     const response = await fetch(`https://api.stlouisfed.org/fred/series/observations?${params}`, { signal: AbortSignal.timeout(8_000), cache: "no-store" });

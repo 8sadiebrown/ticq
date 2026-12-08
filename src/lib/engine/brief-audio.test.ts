@@ -9,7 +9,7 @@ import {
   MAX_SCRIPT_CHARACTERS,
   ttsSettings,
 } from "./brief-audio";
-import { STORIES } from "../catalog";
+import { STORIES } from "./test-fixtures";
 
 describe("buildSharedBriefScript", () => {
   const script = buildSharedBriefScript({ dateLabel: "Tuesday, December 8", stories: STORIES });

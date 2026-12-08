@@ -53,7 +53,7 @@ export function AddLotForm({
     if (quote && !priceTouched) setPrice(quote.toFixed(2));
   };
   const symbol = ticker.trim().toUpperCase();
-  // Prefill with the live quote when there is one (the list's price can be a sample for names not followed yet).
+  // Prefill with the live quote when there is one .
   useEffect(() => {
     if (!/^[A-Z][A-Z.\-]{0,9}$/.test(symbol) || live[symbol] !== undefined) return;
     const controller = new AbortController();
