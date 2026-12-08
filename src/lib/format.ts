@@ -41,12 +41,14 @@ export function filingTitleIsRedundant(form: string, title: string): boolean {
   return new RegExp(`^(?:form\\s+)?${escaped}\\s+filed\\b`, "i").test(title);
 }
 
-export function chartCloseLine(ticker: string, input: { sampleClose?: number; livePrice?: number | null }): string {
-  if (input.livePrice != null) {
-    return `${ticker} last traded at ${input.livePrice.toFixed(2)} on the live quote. The candles are sample history, not that live price. The line is the 20-day average of the sample closes.`;
+export function chartCloseLine(ticker: string, input: { lastClose?: number | null; livePrice?: number | null }): string {
+  const close = input.lastClose == null ? null : input.lastClose.toFixed(2);
+  if (input.livePrice != null && close) {
+    return `${ticker} last traded at ${input.livePrice.toFixed(2)} on the live quote. The chart is real daily history; its latest bar ends at ${close}.`;
   }
-  const close = input.sampleClose == null ? "—" : String(input.sampleClose);
-  return `${ticker} last closed at ${close} in this sample history. The line through the candles is the 20-day average of closes.`;
+  if (input.livePrice != null) return `${ticker} last traded at ${input.livePrice.toFixed(2)} on the live quote.`;
+  if (close) return `${ticker} last closed at ${close}. The chart is real price history.`;
+  return `${ticker} has no price history to chart right now.`;
 }
 
 export function longDate(date: Date, timeZone: string): string {

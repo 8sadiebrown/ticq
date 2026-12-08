@@ -129,8 +129,10 @@ With only `FINNHUB_API_KEY` set, the free plan (about 60 calls a minute, shared 
 | Company page profile, P/E, dividend yield | Live when `/stock/profile2` and `/stock/metric` respond. Cached 6 hours. |
 | Company news and filings | Live `/company-news` and `/stock/filings` for the open symbol. A 403 leaves the sample list. |
 | Earnings dates for names you hold or watch | Live `/calendar/earnings` about 90 days ahead, cached 6 hours. A name with no date in that window says “No date announced”. A failed call keeps the sample date. |
-| Charts and indicators | Sample candles. The free plan does not include `/stock/candle`. |
-| Markets snapshot (indexes, futures, yields, FX, oil, gold, bitcoin, sectors) | Sample. |
+| Charts and indicators | Real history from Twelve Data when `TWELVEDATA_API_KEY` is set (Finnhub's free plan has no candles); otherwise "Chart unavailable". Never sample. |
+| Index strip and US indexes | Live Finnhub quotes for index funds (SPY, QQQ, DIA, IWM), labeled "via SPY" and so on. |
+| Economy readings (fed funds, 2- and 10-year yields, inflation, unemployment, mortgage rate) | Real from FRED when `FRED_API_KEY` is set, stored in the database and refreshed by the cron. |
+| Other markets (international indexes, futures, FX, oil, gold, bitcoin, sectors) | Sample, labeled "Sample". |
 | Economic calendar | Sample. |
 | Impact betas, practice trades, the club, the track record, lessons, and audio | Sample or on-device. Keyword rules can attach a live headline to a holding. The dollar figure still uses the sample factor history. |
 
@@ -161,6 +163,8 @@ Import this repository (`https://github.com/8sadiebrown/ticq`, default branch `m
 | Variable | Required | What it is |
 | --- | --- | --- |
 | `FINNHUB_API_KEY` | For live quotes and news | Finnhub token. Read only on the server. |
+| `TWELVEDATA_API_KEY` | For real charts | Twelve Data key (free Basic: 8 credits a minute, 800 a day; personal or internal use only). Read only on the server. |
+| `FRED_API_KEY` | For economy readings | FRED API key. Read only on the server. |
 | `DATABASE_URL` | Yes, in production | Turso URL (`libsql:` or `https:`). |
 | `DATABASE_AUTH_TOKEN` | Yes, with Turso | Turso auth token. |
 | `AUTH_SECRET` | Yes, in production | Signs the session cookie. |

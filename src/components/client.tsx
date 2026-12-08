@@ -10,7 +10,6 @@ import { compoundGrowth } from "@/lib/engine/market";
 import { REGIONS, SECTORS } from "@/lib/catalog";
 import { STARTER_WATCHLIST } from "@/lib/engine/routes";
 import { COMMON_ZONES } from "@/lib/engine/time";
-import { svgLinePath } from "@/lib/chart-path";
 import { money, signedPct } from "@/lib/format";
 import { isIosDevice, startSilentKeeper, stopSilentKeeper, enablePlaybackAudioSession } from "@/lib/audio-unlock";
 import { useSyncExternalStore } from "react";
@@ -350,7 +349,7 @@ export function SampleBanner({ live }: { live: boolean }) {
   if (hidden) return null;
   return (
     <div className="demo">
-      <span>{live ? "Quotes and headlines are live from Finnhub. Charts and the macro snapshot stay sample." : "You are looking at sample data until a provider key is added."}</span>
+      <span>{live ? "Quotes, headlines, charts and economy readings are live. Anything marked Sample is an illustration." : "You are looking at sample data until a provider key is added."}</span>
       <button type="button" className="btn-ghost" onClick={() => setHidden(true)}>Dismiss</button>
     </div>
   );
@@ -623,45 +622,6 @@ export function Spark({ values, up }: { values: number[]; up: boolean }) {
   return (
     <svg width="120" height="36" viewBox="0 0 120 36" aria-hidden="true">
       <path d={d} fill="none" stroke={up ? "var(--up)" : "var(--down)"} strokeWidth="2" />
-    </svg>
-  );
-}
-
-export function CandleChart({
-  bars,
-  ma,
-}: {
-  bars: { open: number; high: number; low: number; close: number; volume: number }[];
-  ma?: (number | null)[];
-}) {
-  const width = 640;
-  const height = 220;
-  const slice = bars.slice(-80);
-  const min = Math.min(...slice.map((bar) => bar.low));
-  const max = Math.max(...slice.map((bar) => bar.high));
-  const span = max - min || 1;
-  const y = (value: number) => 20 + ((max - value) / span) * 160;
-  const step = width / slice.length;
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Candlestick chart" className="map">
-      {slice.map((bar, index) => {
-        const color = bar.close >= bar.open ? "var(--up)" : "var(--down)";
-        const x = index * step + step / 2;
-        return (
-          <g key={index}>
-            <line x1={x} x2={x} y1={y(bar.high)} y2={y(bar.low)} stroke={color} />
-            <rect x={x - 2} y={Math.min(y(bar.open), y(bar.close))} width="4" height={Math.max(1, Math.abs(y(bar.close) - y(bar.open)))} fill={color} />
-          </g>
-        );
-      })}
-      {ma ? (
-        <path
-          d={svgLinePath(ma.slice(-80), (index) => index * step, y)}
-          fill="none"
-          stroke="var(--gold)"
-          strokeWidth="1.5"
-        />
-      ) : null}
     </svg>
   );
 }

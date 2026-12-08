@@ -540,7 +540,7 @@ export function explainMetric(metric: "pe" | "dividend" | "beta" | "earnings" | 
     },
     sample: {
       line: "Sample means this figure is an illustration, not a live market print.",
-      detail: "Sample candles, calendars, and some history stay in place when a free data plan does not include them.",
+      detail: "Sample calendars, fundamentals, and risk history stay in place when a free data plan does not include them.",
       meansForYou: "Treat the shape as a lesson. Do not treat the level as today's price.",
     },
     live: {

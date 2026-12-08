@@ -9,6 +9,8 @@ import type { UserRecord } from "@/lib/auth";
 import { runBriefAudioTick } from "@/lib/tts/brief-audio";
 import { runAiSummaryTick, runSummaryTick, type AiTickResult } from "@/lib/summaries/store";
 import { refreshFeeds, subscribedSourcesAnyone } from "@/lib/premium";
+import { refreshMacro } from "@/lib/fred";
+import { chartsEnabled, warmDaily } from "@/lib/twelvedata";
 
 // Making the daily audio waits on ElevenLabs, so give the tick room.
 export const maxDuration = 60;
@@ -145,5 +147,22 @@ export async function GET(request: Request) {
     console.error("brief audio tick failed", error);
     audio = { status: "error" };
   }
-  return Response.json({ ok: true, delivered, audio: audio.status, summaries, feeds, ai, relevance });
+  // Economy readings (FRED): refreshed when the stored snapshot is more than six hours old.
+  let macro: Awaited<ReturnType<typeof refreshMacro>> = { skipped: "error", fetched: 0, failed: 0 };
+  try {
+    macro = await refreshMacro();
+  } catch (error) {
+    console.error("macro refresh failed", error);
+  }
+  // Daily price history (Twelve Data) for tickers people hold or watch: a few per tick, inside the shared request budget.
+  let charts: { enabled: boolean; requested: number; ok: number } = { enabled: chartsEnabled(), requested: 0, ok: 0 };
+  if (charts.enabled) {
+    try {
+      const rows = await all<{ ticker: string }>("select ticker from watchlist union select ticker from positions");
+      charts = { enabled: true, ...(await warmDaily(rows.map((row) => row.ticker), 3)) };
+    } catch (error) {
+      console.error("price history refresh failed", error);
+    }
+  }
+  return Response.json({ ok: true, delivered, audio: audio.status, summaries, feeds, ai, relevance, macro, charts });
 }

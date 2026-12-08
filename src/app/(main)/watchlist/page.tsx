@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { after } from "next/server";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { addWatch, removeWatch } from "@/lib/actions";
@@ -8,6 +9,7 @@ import { cleanCopy } from "@/lib/copy";
 import { explainTickerMove } from "@/lib/engine/explain";
 import { money, signedPct } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
+import { cachedCloses, chartsEnabled, warmDaily } from "@/lib/twelvedata";
 
 export const metadata = { title: "Watchlist" };
 
@@ -18,6 +20,9 @@ export default function Page({ searchParams }: { searchParams: Promise<{ error?:
 async function Body({ searchParams }: { searchParams: Promise<{ error?: string; t?: string }> }) {
   const query = await searchParams;
   const world = await pageWorld();
+  // Sparklines come from stored real daily closes only; missing ones are fetched after the page is sent (a few at a time).
+  const closes = await cachedCloses(world.watch);
+  if (chartsEnabled()) after(() => warmDaily(world.watch.filter((ticker) => !closes[ticker]), 3).catch(() => undefined));
   return (
     <div className="grid page">
       <header className="page-head">
@@ -35,7 +40,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ error?: string; 
             const quote = world.quotes[ticker];
             const company = world.companies[ticker];
             const change = quote ? quote.price / quote.prev_close - 1 : 0;
-            const spark = (world.candles[ticker] ?? []).slice(-24).map((bar) => bar.close);
+            const spark = (closes[ticker] ?? []).slice(-24);
             const why = cleanCopy(explainTickerMove({
               ticker,
               name: company?.name ?? ticker,
@@ -44,7 +49,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ error?: string; 
               companies: COMPANIES,
               sectorName: company?.sector,
               sectorChange: world.sectors.find((sector) => sector.name === company?.sector)?.changePct,
-              marketChange: world.markets.find((item) => item.symbol === "SPX")?.changePct,
+              marketChange: world.indexes.find((item) => item.id === "SPX")?.changePct ?? undefined,
             }).line);
             return (
               <Link key={ticker} className="list-row link-row" href={`/watchlist/${ticker}`}>

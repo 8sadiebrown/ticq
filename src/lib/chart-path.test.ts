@@ -13,12 +13,13 @@ describe("chart path", () => {
 });
 
 describe("chart copy", () => {
-  it("does not state a sample close as the live price", () => {
-    const line = chartCloseLine("JPM", { sampleClose: 248.1, livePrice: 314.78 });
+  it("keeps the live price and the last close apart, and never calls real history sample", () => {
+    const line = chartCloseLine("JPM", { lastClose: 248.1, livePrice: 314.78 });
     expect(line).toContain("314.78");
-    expect(line).toContain("sample");
-    expect(line).not.toContain("last closed at 248.1");
-    expect(chartCloseLine("JPM", { sampleClose: 248.1, livePrice: null })).toContain("last closed at 248.1 in this sample");
+    expect(line).toContain("latest bar ends at 248.10");
+    expect(line).not.toContain("sample");
+    expect(chartCloseLine("JPM", { lastClose: 248.1, livePrice: null })).toContain("last closed at 248.10");
+    expect(chartCloseLine("JPM", {})).toContain("no price history");
   });
 });
 

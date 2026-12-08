@@ -27,8 +27,10 @@ import type { LiveSources } from "./finnhub/merge";
 import { bootstrap } from "./seed";
 import { getSubscriptions, readFeeds, subscribedStories } from "./premium";
 import { loadUserLots } from "./lots-store";
+import { getIndexes } from "./indexes";
 
 type Doc<T> = { id: string; payload: T };
+const REAL_MARKET_IDS = new Set(["SPX", "NDX", "DJI", "RUT", "US2Y", "US10Y", "US30Y"]);
 type Candle = { date: string; open: number; high: number; low: number; close: number; volume: number };
 
 async function docs<T>(kind: string): Promise<Doc<T>[]> {
@@ -93,10 +95,11 @@ export async function loadWorld(user: UserRecord, book?: string | null) {
   const sampleQuotes = Object.fromEntries(quoteRows.map((row) => [row.ticker, { ...row, live: false as boolean | undefined }]));
   const sampleStories = storyDocs.map((row) => row.payload);
   const sampleEarnings = earningDocs.map((row) => row.payload);
-  const [overlaid, subscriptions, lots] = await Promise.all([
+  const [overlaid, subscriptions, lots, indexes] = await Promise.all([
     overlayFinnhub({ quotes: sampleQuotes, stories: sampleStories, earnings: sampleEarnings, symbols }),
     getSubscriptions(user.id),
     loadUserLots(user.id).catch(() => []),
+    getIndexes().catch(() => []),
   ]);
   const feeds = await readFeeds(subscriptions);
   // Headlines from paywalled publishers this reader subscribes to (public headline + teaser only).
@@ -218,7 +221,9 @@ export async function loadWorld(user: UserRecord, book?: string | null) {
     insights,
     slices,
     score: diversificationScore(slices.map((slice) => slice.weight)),
-    markets: marketDocs.map((row) => row.payload),
+    // Rows with real sources (index funds, Treasury yields) come from getIndexes() and FRED; what is left here is sample.
+    indexes,
+    markets: marketDocs.map((row) => row.payload).filter((row) => !REAL_MARKET_IDS.has(row.symbol)),
     sectors,
     calendar: calendarDocs.map((row) => row.payload).sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
     earnings,
@@ -231,7 +236,6 @@ export async function loadWorld(user: UserRecord, book?: string | null) {
     rules,
     club: clubRow ? (JSON.parse(clubRow.payload) as { name: string; code: string; members: { name: string; returnPct: number }[] }) : null,
     recap: recapRow ? JSON.parse(recapRow.payload) : null,
-    candles: candleMap,
     history,
     benchmark,
     portReturn: history.length > 1 ? totalReturn(history) : 0,

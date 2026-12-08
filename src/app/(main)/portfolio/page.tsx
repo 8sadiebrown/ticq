@@ -45,7 +45,7 @@ async function Body({ searchParams }: { searchParams: Promise<Query> }) {
   const world = await pageWorld(query.book);
   const today = localDateKeyInZone(new Date(), resolveTimeZone(world.user.timezone));
   const storyNotes = world.stories.map((story) => ({ headline: story.headline, takeaway: story.takeaway, detail: story.detail, direct: story.direct }));
-  const marketChange = world.markets.find((item) => item.symbol === "SPX")?.changePct;
+  const marketChange = world.indexes.find((item) => item.id === "SPX")?.changePct ?? undefined;
   const invested = world.holdings.reduce((sum, holding) => sum + holding.value, 0);
   const basis = world.holdings.reduce((sum, holding) => sum + holding.shares * holding.avgCost, 0);
   const unrealized = invested - basis;

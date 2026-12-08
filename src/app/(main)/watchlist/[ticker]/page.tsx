@@ -4,7 +4,8 @@ import { ensureLinks, ensureSummaries, readSummaries } from "@/lib/summaries/sto
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { CandleChart } from "@/components/client";
+import { StockChart } from "@/components/price-chart";
+import { parseRange, type Range } from "@/lib/engine/series";
 import { holdingChips, signedDollars, StoryRow } from "@/components/story";
 import { COMPANIES } from "@/lib/catalog";
 import { cleanCopy, isGenericLine } from "@/lib/copy";
@@ -13,18 +14,18 @@ import { newsToStories } from "@/lib/finnhub/merge";
 import { compact, filingLabel, filingTitleIsRedundant, money, signedPct } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
 import { getCompanyLive } from "@/lib/finnhub/client";
-import { sma } from "@/lib/engine/market";
 
 export async function generateStaticParams() {
   return [{ ticker: "AAPL" }];
 }
 
-export default function Page({ params }: { params: Promise<{ ticker: string }> }) {
-  return <Suspense fallback={<div className="grid"><div className="skeleton h" /><div className="skeleton block" /></div>}><Body params={params} /></Suspense>;
+export default function Page({ params, searchParams }: { params: Promise<{ ticker: string }>; searchParams: Promise<{ range?: string }> }) {
+  return <Suspense fallback={<div className="grid"><div className="skeleton h" /><div className="skeleton block" /></div>}><Body params={params} searchParams={searchParams} /></Suspense>;
 }
 
-async function Body({ params }: { params: Promise<{ ticker: string }> }) {
+async function Body({ params, searchParams }: { params: Promise<{ ticker: string }>; searchParams: Promise<{ range?: string }> }) {
   const { ticker: raw } = await params;
+  const range = parseRange((await searchParams).range);
   const ticker = raw.toUpperCase();
   const world = await pageWorld();
   const base = world.companies[ticker];
@@ -43,7 +44,6 @@ async function Body({ params }: { params: Promise<{ ticker: string }> }) {
     if (liveCompany.metric.dividendYield !== null) company.dividendYield = liveCompany.metric.dividendYield;
   }
   const change = quote.price / quote.prev_close - 1;
-  const bars = world.candles[ticker] ?? [];
   const chains = world.impact.chains.filter((chain) => chain.ticker === ticker).sort((a, b) => Math.abs(b.estimatedDollar) - Math.abs(a.estimatedDollar));
   const holding = world.holdings.find((row) => row.ticker === ticker);
   const feedNews = world.stories.filter((story) => story.tickers.includes(ticker) || story.direct.some((item) => item.ticker === ticker));
@@ -67,7 +67,7 @@ async function Body({ params }: { params: Promise<{ ticker: string }> }) {
     companies: COMPANIES,
     sectorName: company.sector,
     sectorChange: world.sectors.find((sector) => sector.name === company.sector)?.changePct,
-    marketChange: world.markets.find((item) => item.symbol === "SPX")?.changePct,
+    marketChange: world.indexes.find((item) => item.id === "SPX")?.changePct ?? undefined,
     earningsSoon: Boolean(next),
   });
   const record = world.predictions.filter((row) => row.ticker === ticker);
@@ -82,7 +82,7 @@ async function Body({ params }: { params: Promise<{ ticker: string }> }) {
       </header>
 
       <section className="panel chart-panel">
-        <CandleChart bars={bars} ma={sma(bars.map((bar) => bar.close), 20)} />
+        <StockChart ticker={ticker} range={range} name={company.name} href={(next: Range) => `/watchlist/${ticker}?range=${next}`} />
         <div className="stats">
           <div><span className="faint small">Market cap</span><strong className="num">{compact(company.marketCap)}</strong></div>
           <div><span className="faint small">P/E</span><strong className="num">{company.pe ? company.pe.toFixed(1) : "—"}</strong></div>

@@ -468,3 +468,26 @@ details.panel-details { padding-top: 6px; padding-bottom: 6px; box-shadow: none;
 .check-inline { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; margin-top: 6px; }
 .check-inline input { width: 18px; height: 18px; accent-color: var(--accent); }
 .link-btn { border: 0; background: none; padding: 4px 0 0; color: var(--accent); font: inherit; font-size: 13px; text-align: left; }
+
+/* Real charts, index strip and economy readings */
+.price-figure { margin: 0; }
+.price-chart { display: block; width: 100%; height: 200px; }
+.price-axis { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.range-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.range-pills .pill { min-height: 36px; padding: 0 12px; display: inline-flex; align-items: center; font-size: 14px; color: var(--ink); text-decoration: none; }
+.range-pills .pill.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 650; }
+.chart-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.chart-empty { display: grid; gap: 6px; padding: 28px 12px; text-align: center; border: 1px dashed var(--line); border-radius: 14px; }
+.chart-source { margin: 6px 0 0; }
+.ticker-strip.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ticker-card .big { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.ticker-card .via { color: var(--faint); font-size: 12px; }
+.strip-note { margin: 6px 0 0; }
+.macro-row { display: grid; gap: 4px; padding: 14px 16px; border-top: 1px solid var(--line); min-width: 0; }
+.macro-row:first-child { border-top: 0; }
+.macro-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.macro-row .row-sub { margin-top: 0; }
+.macro-value { font-size: 18px; font-weight: 700; }
+@media (max-width: 900px) {
+  .ticker-strip.five .ticker-card { flex: 0 0 132px; }
+}

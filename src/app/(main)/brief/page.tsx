@@ -1,4 +1,6 @@
 import { io } from "next/cache";
+import { readMacro } from "@/lib/fred";
+import { asOfLabel } from "@/lib/engine/macro";
 import { Suspense } from "react";
 import { after } from "next/server";
 import { rankForBrief } from "@/lib/summaries/rank";
@@ -26,15 +28,7 @@ export const metadata = { title: "Your 7am Brief" };
 /** How many stories the brief shows; the rest stay out of the way. */
 const SHOWN = 12;
 
-const STRIP = [
-  ["SPX", "S&P 500"],
-  ["NDX", "Nasdaq"],
-  ["DJI", "Dow"],
-  ["US10Y", "10Y"],
-  ["WTI", "Oil"],
-  ["DXY", "Dollar"],
-  ["BTC", "Bitcoin"],
-] as const;
+
 
 function sectionFor(story: { category?: string; headline: string; sectors?: string[] }) {
   const text = `${story.category ?? ""} ${story.headline} ${(story.sectors ?? []).join(" ")}`.toLowerCase();
@@ -58,6 +52,7 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
   await io();
   const query = await searchParams;
   const world = await pageWorld(query.book);
+  const tenYear = (await readMacro().catch(() => null))?.items.find((item) => item.id === "us10y");
   const now = new Date();
   const dateLabel = longDate(now, world.user.timezone);
   const parts = zonedParts(now, world.user.timezone);
@@ -121,18 +116,28 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
         </div>
         <SilentModeHint />
       </header>
-      <div className="ticker-strip" aria-label="Markets">
-        {STRIP.map(([symbol, label]) => {
-          const quote = world.markets.find((item) => item.symbol === symbol);
-          const change = quote?.changePct ?? 0;
-          return (
-            <Link key={symbol} className="ticker-card" href="/markets">
-              <span className="faint">{label}</span>
-              <span className="num strong">{quote ? quote.price.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "—"}</span>
-              <span className={`num ${change >= 0 ? "up" : "down"}`}>{signedPct(change)}</span>
+      <div>
+        <div className="ticker-strip five" aria-label="Markets">
+          {world.indexes.map((item) => (
+            <Link key={item.id} className="ticker-card" href="/markets">
+              <span className="faint">{item.name}</span>
+              {item.changePct === null ? (
+                <span className="num faint">Unavailable</span>
+              ) : (
+                <span className={`num big ${item.changePct >= 0 ? "up" : "down"}`}>{signedPct(item.changePct)}</span>
+              )}
+              <span className="via">via {item.fund}{item.price ? ` · $${item.price.toFixed(2)}` : ""}</span>
             </Link>
-          );
-        })}
+          ))}
+          {tenYear ? (
+            <Link className="ticker-card" href="/markets">
+              <span className="faint">10-yr Treasury</span>
+              <span className="num big">{tenYear.value.toFixed(2)}%</span>
+              <span className="via">as of {asOfLabel(tenYear.asOf, tenYear.cadence)}</span>
+            </Link>
+          ) : null}
+        </div>
+        <p className="faint small strip-note">Each index tile shows a fund that tracks it (the ticker after &quot;via&quot;). The % move matches the index closely; the price is the fund&apos;s.</p>
       </div>
       {!world.personal ? (
         <section className="cta-card" aria-labelledby="start-practice">

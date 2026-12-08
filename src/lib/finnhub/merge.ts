@@ -29,8 +29,8 @@ export type LiveSources = {
   quotes: "live" | "sample";
   headlines: "live" | "sample";
   earnings: "live" | "sample";
-  charts: "sample";
-  markets: "sample";
+  charts: "live" | "sample";
+  markets: "live" | "sample";
   calendar: "sample";
 };
 

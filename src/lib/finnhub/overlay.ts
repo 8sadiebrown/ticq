@@ -32,8 +32,8 @@ export async function overlayFinnhub<TStory extends { id: string; headline: stri
         quotes: applied.anyLive ? "live" : "sample",
         headlines: liveStories.length ? "live" : "sample",
         earnings: mergedEarnings.anyLive ? "live" : "sample",
-        charts: "sample",
-        markets: "sample",
+        charts: process.env.TWELVEDATA_API_KEY ? "live" : "sample",
+        markets: "live",
         calendar: "sample",
       },
     };
