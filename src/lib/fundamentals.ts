@@ -11,6 +11,9 @@ import { mapMetric } from "./finnhub/map";
  * one request per company, stored in the database for a day. The universe is the companies Ticq already knows
  * (the catalog), so the request count is bounded: at most one refresh pass of that list a day.
  */
+/** Finnhub reports these ADRs' market cap in the home currency, not dollars, so no cap is shown for them. */
+const NON_USD_CAP = new Set(["TSM"]);
+
 export type Fundamentals = { ticker: string; marketCap: number | null; pe: number | null; dividendYield: number | null; annualDps: number | null; fetchedAt: string };
 
 const KIND = "fund";
@@ -24,7 +27,8 @@ export async function readFundamentals(): Promise<Record<string, Fundamentals>> 
   const out: Record<string, Fundamentals> = {};
   for (const row of rows) {
     try {
-      out[row.id] = JSON.parse(row.payload) as Fundamentals;
+      const parsed = JSON.parse(row.payload) as Fundamentals;
+      out[row.id] = NON_USD_CAP.has(row.id) ? { ...parsed, marketCap: null } : parsed;
     } catch {
       // skip a damaged row
     }
@@ -45,7 +49,7 @@ export async function refreshFundamentals(max = 12): Promise<{ fetched: number; 
     if (result.status === 429 || result.status === 403 || result.status === 401) break;
     const metric = mapMetric(result.json);
     if (!metric) continue;
-    const row: Fundamentals = { ticker, marketCap: metric.marketCap, pe: metric.pe, dividendYield: metric.dividendYield, annualDps: metric.annualDps, fetchedAt: new Date().toISOString() };
+    const row: Fundamentals = { ticker, marketCap: NON_USD_CAP.has(ticker) ? null : metric.marketCap, pe: metric.pe, dividendYield: metric.dividendYield, annualDps: metric.annualDps, fetchedAt: new Date().toISOString() };
     await run("insert into documents (kind, id, payload) values (?, ?, ?) on conflict(kind, id) do update set payload = excluded.payload", [KIND, ticker, JSON.stringify(row)]);
     fetched++;
   }

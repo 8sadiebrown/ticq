@@ -13,8 +13,10 @@ export function price(value: number): string {
 }
 
 export function signedPct(value: number, digits = 1): string {
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${(value * 100).toFixed(digits)}%`;
+  const text = (value * 100).toFixed(digits);
+  // A move that rounds to zero is shown as 0.0%, never "-0.0%".
+  const zero = Number(text) === 0;
+  return `${value > 0 && !zero ? "+" : ""}${zero ? text.replace("-", "") : text}%`;
 }
 
 export function compact(value: number): string {

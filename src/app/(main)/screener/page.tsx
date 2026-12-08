@@ -4,6 +4,7 @@ import Link from "next/link";
 import { screenStocks } from "@/lib/engine/market";
 import { compact, signedPct } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
+import { loadUniverseMoves } from "@/lib/board";
 import { readFundamentals, refreshFundamentals, UNIVERSE } from "@/lib/fundamentals";
 
 export const metadata = { title: "Screener" };
@@ -15,7 +16,7 @@ export default function Page({ searchParams }: { searchParams: Promise<Record<st
 async function Body({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const query = await searchParams;
   const world = await pageWorld();
-  const fundamentals = await readFundamentals();
+  const [fundamentals, moves] = await Promise.all([readFundamentals(), loadUniverseMoves().catch(() => ({}) as Record<string, number>)]);
   const missing = UNIVERSE.filter((ticker) => !fundamentals[ticker]).length;
   // Fundamentals refresh in the background, a few at a time, at most once a day per company.
   after(() => refreshFundamentals(12).catch(() => undefined));
@@ -27,7 +28,7 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
       marketCap: fundamentals[company.ticker]?.marketCap ?? null,
       pe: fundamentals[company.ticker]?.pe ?? null,
       dividendYield: fundamentals[company.ticker]?.dividendYield ?? null,
-      changePct: company.changePct,
+      changePct: company.changePct ?? moves[company.ticker] ?? null,
     })),
     {
       sector: query.sector || undefined,

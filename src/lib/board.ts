@@ -1,10 +1,13 @@
 import "server-only";
 
+import { after } from "next/server";
+
 import { all, get, run } from "./db";
 import { finnhubEnabled, getQuotes } from "./finnhub/client";
 import { fetchSeries, macroEnabled } from "./fred";
 import { buildCalendar, COMMODITY_FUNDS, CRYPTO, FRED_BOARD, fredTile, fundTile, INTERNATIONAL_FUNDS, RELEASES, SECTOR_FUNDS, type BoardTile, type CalendarEvent, type FredTile } from "./engine/board";
 import type { Observation } from "./engine/macro";
+import { UNIVERSE } from "./fundamentals";
 
 /**
  * Real markets boards, cached in the database so every server instance shares one fetch:
@@ -60,6 +63,37 @@ async function refreshQuotes(): Promise<void> {
     }
   }
   if (any) await writeDoc("quotes", { fetchedAt: new Date().toISOString(), quotes: merged } satisfies QuoteDoc);
+}
+
+/** Day moves for the screener's companies: one batch of live quotes at most every 10 minutes, shared by all readers. */
+const UNIVERSE_TTL = 10 * 60_000;
+
+export async function loadUniverseMoves(): Promise<Record<string, number>> {
+  let doc = await readDoc<QuoteDoc>("universe");
+  if (!doc && finnhubEnabled()) {
+    await refreshUniverse().catch(() => undefined);
+    doc = await readDoc<QuoteDoc>("universe");
+  } else if (isStale(doc, UNIVERSE_TTL)) {
+    after(() => refreshUniverse().catch(() => undefined));
+  }
+  const out: Record<string, number> = {};
+  for (const [symbol, quote] of Object.entries(doc?.quotes ?? {})) if (quote && quote.prevClose > 0) out[symbol] = quote.price / quote.prevClose - 1;
+  return out;
+}
+
+async function refreshUniverse(): Promise<void> {
+  if (!finnhubEnabled() || !(await takeLock("universe"))) return;
+  const quotes = await getQuotes(UNIVERSE);
+  const previous = await readDoc<QuoteDoc>("universe");
+  const merged: QuoteDoc["quotes"] = { ...(previous?.quotes ?? {}) };
+  let any = false;
+  for (const [symbol, quote] of Object.entries(quotes)) {
+    if (quote) {
+      merged[symbol] = quote;
+      any = true;
+    }
+  }
+  if (any) await writeDoc("universe", { fetchedAt: new Date().toISOString(), quotes: merged } satisfies QuoteDoc);
 }
 
 async function refreshFred(): Promise<void> {
