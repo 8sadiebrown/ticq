@@ -1,6 +1,6 @@
 import { io } from "next/cache";
 import { Suspense } from "react";
-import { PlayButton } from "@/components/client";
+import { PlayButton, SilentModeHint } from "@/components/client";
 import { StoryCard } from "@/components/story";
 import { COMPANIES } from "@/lib/catalog";
 import { linksForStory } from "@/lib/engine/explain";
@@ -80,6 +80,7 @@ async function Brief({ searchParams }: { searchParams: Promise<{ open?: string; 
         <div className="row" style={{ marginTop: 12 }}>
           <PlayButton tracks={fullTracks} label={`Play brief · ${minutes} min`} />
           <PlayButton tracks={[{ id: "quick", title: "Two minutes", text: scripts.quick }]} label="2-min quick listen" />
+          <SilentModeHint />
         </div>
       </header>
       <div className="ticker-strip" aria-label="Market strip">

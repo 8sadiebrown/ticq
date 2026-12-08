@@ -11,6 +11,8 @@ import { STARTER_WATCHLIST } from "@/lib/engine/routes";
 import { COMMON_ZONES } from "@/lib/engine/time";
 import { svgLinePath } from "@/lib/chart-path";
 import { money, signedPct } from "@/lib/format";
+import { isIosDevice, startSilentKeeper, stopSilentKeeper, enablePlaybackAudioSession } from "@/lib/audio-unlock";
+import { useSyncExternalStore } from "react";
 
 export function Disclosure({
   takeaway,
@@ -85,6 +87,24 @@ const rates = [1, 1.25, 1.5, 1.75, 2];
 
 const PlayerContext = createContext<PlayerApi | null>(null);
 
+const noopSubscribe = () => () => {};
+
+/** True on iPhone/iPad, false during server render and on every other device. */
+function useIsIos(): boolean {
+  return useSyncExternalStore(noopSubscribe, isIosDevice, () => false);
+}
+
+/** Small, quiet hint. Only rendered on iOS, where the Silent switch can mute the spoken brief. */
+export function SilentModeHint() {
+  const ios = useIsIos();
+  if (!ios) return null;
+  return (
+    <p className="muted silent-hint" style={{ fontSize: 13, margin: "6px 0 0" }}>
+      No sound? Turn off Silent Mode or turn up the volume.
+    </p>
+  );
+}
+
 export function usePlayer() {
   const value = useContext(PlayerContext);
   if (!value) throw new Error("Player is only available inside the app shell");
@@ -97,7 +117,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
     window.speechSynthesis.cancel();
     const track = state.tracks[state.index];
-    if (!state.playing || !track) return;
+    if (!state.playing || !track) {
+      stopSilentKeeper();
+      return;
+    }
+    enablePlaybackAudioSession();
     const utterance = new SpeechSynthesisUtterance(track.text);
     utterance.rate = state.rate;
     utterance.onboundary = (event) => {
@@ -106,17 +130,24 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     };
     utterance.onend = () => {
       setState((current) => {
-        if (current.index + 1 >= current.tracks.length) return { ...current, playing: false, progress: 1 };
+        if (current.index + 1 >= current.tracks.length) {
+          stopSilentKeeper();
+          return { ...current, playing: false, progress: 1 };
+        }
         return { ...current, index: current.index + 1, progress: 0 };
       });
     };
     window.speechSynthesis.speak(utterance);
     const session = navigator.mediaSession;
     if (session) {
-      session.metadata = new MediaMetadata({ title: track.title, artist: "Ticq", album: "Your 7am Brief" });
+      session.metadata = new MediaMetadata({ title: "Ticq 7am Brief", artist: "Ticq", album: track.title });
+      session.playbackState = "playing";
       try {
         session.setActionHandler("play", () => setState((current) => ({ ...current, playing: true })));
-        session.setActionHandler("pause", () => setState((current) => ({ ...current, playing: false })));
+        session.setActionHandler("pause", () => {
+          stopSilentKeeper();
+          setState((current) => ({ ...current, playing: false }));
+        });
         session.setActionHandler("nexttrack", () => setState((current) => ({ ...current, index: Math.min(current.tracks.length - 1, current.index + 1) })));
         session.setActionHandler("previoustrack", () => setState((current) => ({ ...current, index: Math.max(0, current.index - 1) })));
       } catch {
@@ -126,10 +157,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     return () => window.speechSynthesis.cancel();
   }, [state.playing, state.index, state.rate, state.tracks]);
 
+
   const api: PlayerApi = {
     state,
-    play: (tracks) => setState((current) => ({ ...current, tracks, index: 0, playing: true, progress: 0 })),
-    toggle: () => setState((current) => ({ ...current, playing: !current.playing })),
+    // startSilentKeeper must run inside the tap itself so iOS allows the audio session to switch.
+    play: (tracks) => {
+      startSilentKeeper();
+      setState((current) => ({ ...current, tracks, index: 0, playing: true, progress: 0 }));
+    },
+    toggle: () => {
+      if (!state.playing) startSilentKeeper();
+      else stopSilentKeeper();
+      setState((current) => ({ ...current, playing: !current.playing }));
+    },
     next: () => setState((current) => ({ ...current, index: Math.min(current.tracks.length - 1, current.index + 1), progress: 0 })),
     prev: () => setState((current) => ({ ...current, index: Math.max(0, current.index - 1), progress: 0 })),
     setRate: (rate) => setState((current) => ({ ...current, rate })),
@@ -165,6 +205,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           <h1>{track.title}</h1>
           <p className="transcript"><mark>{track.text.slice(0, cut)}</mark>{track.text.slice(cut)}</p>
           <div className="progress-track"><span style={{ width: `${Math.round(state.progress * 100)}%` }} /></div>
+          <SilentModeHint />
           <div className="row">
             <button type="button" onClick={api.prev} aria-label="Previous"><SkipBack /></button>
             <button type="button" className="btn" onClick={api.toggle} aria-label={state.playing ? "Pause" : "Play"}>{state.playing ? "Pause" : "Play"}</button>
