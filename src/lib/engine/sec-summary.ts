@@ -6,7 +6,7 @@ import { SECTION_TITLE, type SectionId } from "./sec";
  * the per-section prompts, and the bullet quality filters (fragments, boilerplate, duplicates, ungrounded numbers).
  */
 
-export const SUMMARY_VERSION = 2;
+export const SUMMARY_VERSION = 3;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Sampling
@@ -185,7 +185,7 @@ export function buildPrompt(args: { company: string; form: string; filed: string
     const feedback = args.feedback?.[id];
     return `Section id: ${id}\nTitle: ${SECTION_TITLE[id]}\nWhat to write: ${SECTION_BRIEF[id]}${feedback ? `\nYour previous answer for this section was rejected: ${feedback}` : ""}\nText:\n${text}`;
   });
-  return `Company: ${args.company}. Filing: ${args.form} filed ${args.filed}.\n\n${parts.join("\n\n---\n\n")}`;
+  return `Company: ${args.company}. In the bullets, call it by its common short name (for example "Amazon" or "Apple"), not the legal name with Inc. or Corp. Filing: ${args.form} filed ${args.filed}.\n\n${parts.join("\n\n---\n\n")}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

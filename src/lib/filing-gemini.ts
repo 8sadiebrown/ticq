@@ -178,10 +178,12 @@ export async function summarizeFiling(accession: string, options: { timeoutMs?: 
       fresh++;
     } else remaining[id] = sources[id];
   }
+  const notes: NonNullable<SectionDoc["notes"]> = {};
+  for (const id of ids) notes[id] = { kept: result[id]?.bullets.length ?? 0, rejected: (result[id]?.rejected ?? []).slice(0, 6).map((item) => `${item.reason}: ${item.bullet.slice(0, 110)}`) };
   const left = Object.keys(remaining).length;
   const status = !left ? "done" : attempts >= MAX_ATTEMPTS ? "failed" : "pending";
   // Sections that failed keep their old summary (if any) and are tried again on a later pass.
-  await writeSections(finish(doc, { ai, means, model, aiAttempts: attempts, aiStatus: status, sources: left ? remaining : undefined }));
+  await writeSections(finish(doc, { ai, means, model, aiAttempts: attempts, aiStatus: status, notes, sources: left ? remaining : undefined }));
   if (fresh) await setBackoff(null);
   return fresh ? { status: "done", sections: fresh } : { status: "failed", reason: "no usable bullets" };
 }

@@ -213,6 +213,8 @@ export type SectionDoc = {
   /** Summary pipeline version. Older documents are re-extracted and re-summarized the next time they are viewed. */
   v?: number;
   company?: string;
+  /** What the last summary pass kept and rejected, for debugging prompt quality. */
+  notes?: Partial<Record<SectionId, { kept: number; rejected: string[] }>>;
   aiStatus?: "done" | "failed" | "pending";
   aiAttempts?: number;
   model?: string;
