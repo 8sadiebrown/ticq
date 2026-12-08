@@ -6,7 +6,7 @@ import { SECTION_TITLE, type SectionId } from "./sec";
  * the per-section prompts, and the bullet quality filters (fragments, boilerplate, duplicates, ungrounded numbers).
  */
 
-export const SUMMARY_VERSION = 3;
+export const SUMMARY_VERSION = 4;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Sampling
@@ -224,6 +224,20 @@ function numbersOf(text: string): string[] {
   return (text.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map((n) => String(Number(n)));
 }
 
+/**
+ * Numbers the source supports: each one as written, plus the same figure restated in other units
+ * (a table's "716,924" million is "$716.9 billion" in prose; "$1,805,000" is "$1.8 million").
+ */
+export function knownNumbers(source: string): Set<string> {
+  const known = new Set(numbersOf(source));
+  for (const raw of source.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []) {
+    const value = Number(raw);
+    if (!(value >= 1000)) continue;
+    for (const divisor of [1e3, 1e6, 1e9]) for (const digits of [0, 1, 2]) known.add(String(Number((value / divisor).toFixed(digits))));
+  }
+  return known;
+}
+
 export type Rejection = { bullet: string; reason: string };
 
 /** Why a bullet is not good enough, or null when it is. */
@@ -248,7 +262,7 @@ export function checkBullets(id: SectionId, source: string, bullets: unknown): {
   const kept: string[] = [];
   const rejected: Rejection[] = [];
   if (!Array.isArray(bullets)) return { kept, rejected };
-  const known = new Set(numbersOf(source));
+  const known = knownNumbers(source);
   for (const raw of bullets) {
     if (typeof raw !== "string") continue;
     const bullet = raw.replace(/^[\s•\-*\d.)]+(?=[A-Z$“"])/, "").replace(/\s+/g, " ").trim();

@@ -63,6 +63,12 @@ describe("bullet checks", () => {
     const { kept } = checkBullets("mdna", source, ["Net sales grew 12% to $716,924 million, with AWS sales up 20% for the year."]);
     expect(kept).toHaveLength(1);
   });
+  it("accepts a table figure restated in billions or millions, but not an invented one", () => {
+    const table = "Net sales 637,959 716,924. Net sales increased 12% in 2025. Settlement of $1,805,000.";
+    expect(checkBullets("mdna", table, ["Net sales rose 12% to $716.9 billion in 2025 from $638.0 billion the year before."]).kept).toHaveLength(1);
+    expect(checkBullets("mdna", table, ["Net sales rose 12% to $720.1 billion in 2025 from $638.0 billion the year before."]).kept).toHaveLength(0);
+    expect(checkBullets("mdna", table, ["The company paid a legal settlement of about $1.8 million during the year that just ended."]).kept).toHaveLength(1);
+  });
   it("rejects fragments, ungrounded numbers, boilerplate, short risks, advice and duplicates", () => {
     const { kept, rejected } = checkBullets("risks", source, [
       "Foreign transactions present additional risks related to integration across different cultures",

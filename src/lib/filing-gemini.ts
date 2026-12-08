@@ -17,7 +17,7 @@ import { readSections, writeSections, type SectionDoc } from "./sec";
  */
 const BACKOFF_KEY = "gemini_filing_backoff";
 const BUDGET_KEY = "gemini_filing_budget";
-export const FILINGS_PER_DAY = 40;
+export const FILINGS_PER_DAY = 50;
 const MAX_ATTEMPTS = 3;
 const GOOD = 3; // bullets a section needs on the first pass
 const ENOUGH = 2; // bullets a section needs after the retry
