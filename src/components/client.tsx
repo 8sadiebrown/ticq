@@ -360,6 +360,14 @@ export function OnboardingForm() {
     <form
       className="panel grid"
       action={() => completeOnboarding({ timezone, experience, regions, sectors, practice, real, tickers })}
+      onSubmit={(event) => {
+        // Pressing Return in the time zone box submits a form that has no submit button yet.
+        // Treat it as "Continue" until the last step.
+        if (step < 3) {
+          event.preventDefault();
+          setStep((value) => Math.min(value + 1, 3));
+        }
+      }}
     >
       <p className="kicker">Step {step + 1} of 4</p>
       <div className="progress-track" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step + 1} aria-label="Onboarding progress">
@@ -419,7 +427,11 @@ export function OnboardingForm() {
       ) : null}
       <div className="row">
         {step > 0 ? <button type="button" className="btn-ghost" onClick={() => setStep((value) => value - 1)}>Back</button> : null}
-        {step < 3 ? <button type="button" className="btn" onClick={() => setStep((value) => value + 1)}>Continue</button> : <button className="btn" type="submit">Open Ticq</button>}
+        {step < 3
+          // Separate keys: React must not reuse one <button> and flip its type from "button" to "submit"
+          // in the middle of a tap, or that same tap submits the form and skips the last step.
+          ? <button key="next" type="button" className="btn" onClick={() => setStep((value) => value + 1)}>Continue</button>
+          : <button key="finish" className="btn" type="submit">Open Ticq</button>}
       </div>
     </form>
   );
