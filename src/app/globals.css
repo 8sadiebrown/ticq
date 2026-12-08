@@ -482,6 +482,7 @@ details.panel-details { padding-top: 6px; padding-bottom: 6px; box-shadow: none;
 .ticker-strip.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ticker-card .big { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
 .ticker-card .via { color: var(--faint); font-size: 12px; }
+.strip-wrap { min-width: 0; max-width: 100%; }
 .strip-note { margin: 6px 0 0; }
 .macro-row { display: grid; gap: 4px; padding: 14px 16px; border-top: 1px solid var(--line); min-width: 0; }
 .macro-row:first-child { border-top: 0; }

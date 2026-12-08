@@ -116,7 +116,7 @@ async function Brief({ searchParams }: { searchParams: Promise<{ book?: string }
         </div>
         <SilentModeHint />
       </header>
-      <div>
+      <div className="strip-wrap">
         <div className="ticker-strip five" aria-label="Markets">
           {world.indexes.map((item) => (
             <Link key={item.id} className="ticker-card" href="/markets">
