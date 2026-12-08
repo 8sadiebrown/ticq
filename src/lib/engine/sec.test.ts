@@ -169,3 +169,35 @@ describe("filing sections", () => {
     expect(groundedBullets(source, "nope")).toEqual([]);
   });
 });
+
+describe("fourth-quarter sanity and excerpts", () => {
+  it("skips a derived fourth quarter that is tiny next to the nine-month figure (restatement mismatch)", () => {
+    const fin = buildFinancials({
+      facts: {
+        "us-gaap": {
+          Revenues: {
+            units: {
+              USD: [
+                fact("2023-10-01", "2024-09-30", 125_568_000, "10-K", "2025-11-25"),
+                fact("2023-10-01", "2024-06-30", 119_933_000, "10-Q", "2024-08-06"),
+                fact("2024-04-01", "2024-06-30", 48_793_000, "10-Q", "2024-08-06"),
+              ],
+            },
+          },
+        },
+      },
+    })!;
+    const revenue = fin.rows.find((r) => r.id === "revenue")!;
+    const index = fin.quarterly.findIndex((p) => p.end === "2024-09-30");
+    expect(index < 0 || revenue.quarterly[index] === null).toBe(true);
+  });
+  it("leaves forward-looking boilerplate out of the fallback excerpt", () => {
+    const text = [
+      "This Annual Report on Form 10-K contains forward-looking statements based on expectations, estimates, and projections as of the date of this filing and actual results may differ.",
+      "We seek to be the most customer-centric company and we serve consumers, sellers, developers, enterprises, and content creators through our online and physical stores.",
+    ].join("\n");
+    const out = excerpt(text);
+    expect(out).not.toMatch(/forward-looking/);
+    expect(out).toContain("customer-centric");
+  });
+});

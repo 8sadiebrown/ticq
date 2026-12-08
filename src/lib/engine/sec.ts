@@ -264,7 +264,11 @@ function withQ4(quarters: Series, annual: Series, ytd9: Series): Series {
     if (!nine) continue;
     const start = new Date(Date.parse(nine.end) + DAY).toISOString().slice(0, 10);
     if (days(start, year.end) < 80 || days(start, year.end) > 100) continue;
-    out.set(year.end, { start, end: year.end, val: year.val - nine.val, filed: year.filed, tag: year.tag });
+    const derived = year.val - nine.val;
+    // A restated annual figure next to an unrestated nine-month figure gives a nonsense quarter (Clearfield's
+    // restated FY2024 leaves a fourth quarter of $5.6M revenue with a 135% gross margin). Skip those.
+    if (nine.val > 0 && derived > 0 && derived / nine.val < 0.08) continue;
+    out.set(year.end, { start, end: year.end, val: derived, filed: year.filed, tag: year.tag });
   }
   return out;
 }
@@ -517,7 +521,8 @@ export function extractSections(text: string, form: string, maxChars = 24_000): 
 
 /** The first few substantive paragraphs: the fallback shown when there is no plain-English summary. */
 export function excerpt(section: string, maxChars = 900): string {
-  const paragraphs = section.split(/\n+/).map((line) => line.trim()).filter((line) => line.length >= 80 && /[.:]$/.test(line) && !/^table of contents$/i.test(line));
+  const boilerplate = /forward-looking|private securities litigation reform act/i;
+  const paragraphs = section.split(/\n+/).map((line) => line.trim()).filter((line) => line.length >= 80 && /[.:]$/.test(line) && !/^table of contents$/i.test(line) && !boilerplate.test(line));
   let out = "";
   for (const paragraph of paragraphs) {
     if (out.length + paragraph.length > maxChars) {

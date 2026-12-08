@@ -22,7 +22,8 @@ export async function loadResearch(rawTicker: string) {
   const [subs, fin] = entry ? await Promise.all([getSubmissions(entry.cik), getFinancials(entry.cik)]) : [null, null];
   const filings = subs?.value?.filings ?? [];
   const latest10K = filings.find((filing) => filing.form === "10-K" || filing.form === "20-F") ?? null;
-  const latest10Q = filings.find((filing) => filing.form === "10-Q" && (!latest10K || filing.filed > latest10K.filed)) ?? null;
+  // The latest quarterly report, even when the annual report came after it (the fourth quarter is in the 10-K).
+  const latest10Q = filings.find((filing) => filing.form === "10-Q") ?? null;
   const [sections10K, sections10Q] = await Promise.all([
     latest10K && latest10K.form === "10-K" ? readSections(latest10K.accession) : Promise.resolve(null),
     latest10Q ? readSections(latest10Q.accession) : Promise.resolve(null),

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { get, run } from "./db";
+import { all, get, run } from "./db";
 import { groundedBullets, SECTION_TITLE, type SectionId } from "./engine/sec";
 import { geminiEnabled, geminiModel, FALLBACK_GEMINI_MODEL } from "./summaries/gemini";
 import { readSections, writeSections, type SectionDoc } from "./sec";
@@ -107,6 +107,7 @@ export async function summarizeFiling(accession: string, options: { timeoutMs?: 
         continue;
       }
       if (!response.ok) {
+        console.error(`filing summary: Gemini answered ${response.status}`);
         await setBackoff(response.status === 429 || response.status >= 500 ? 10 * 60_000 : 30 * 60_000);
         await writeSections(finish(doc, { aiAttempts: attempts, aiStatus: attempts >= MAX_ATTEMPTS ? "failed" : "pending" }));
         return { status: "failed", reason: `status ${response.status}` };
@@ -126,7 +127,8 @@ export async function summarizeFiling(accession: string, options: { timeoutMs?: 
       await writeSections(finish(doc, { ai, model, aiAttempts: attempts, aiStatus: ok ? "done" : attempts >= MAX_ATTEMPTS ? "failed" : "pending" }));
       await setBackoff(null);
       return ok ? { status: "done", sections: Object.keys(ai).length } : { status: "failed", reason: "no grounded bullets" };
-    } catch {
+    } catch (error) {
+      console.error(`filing summary: ${(error as Error).name === "AbortError" ? "timeout" : "bad response"}`);
       await setBackoff(5 * 60_000);
       await writeSections(finish(doc, { aiAttempts: attempts, aiStatus: attempts >= MAX_ATTEMPTS ? "failed" : "pending" }));
       return { status: "failed", reason: "timeout or bad response" };
@@ -135,4 +137,19 @@ export async function summarizeFiling(accession: string, options: { timeoutMs?: 
     }
   }
   return { status: "failed", reason: "model not found" };
+}
+
+/** Cron: summarize filings that are still waiting (at most `max` requests per tick, one at a time). */
+export async function summarizePendingFilings(max = 2): Promise<{ tried: number; done: number }> {
+  const rows = await all<{ id: string }>(
+    "select id from documents where kind = 'sec_sections' and json_extract(payload, '$.aiStatus') = 'pending' order by json_extract(payload, '$.at') limit ?",
+    [max],
+  ).catch(() => []);
+  let done = 0;
+  for (const row of rows) {
+    const result = await summarizeFiling(row.id).catch(() => ({ status: "failed" as const }));
+    if (result.status === "done") done++;
+    else if (result.status === "skipped") break;
+  }
+  return { tried: rows.length, done };
 }
