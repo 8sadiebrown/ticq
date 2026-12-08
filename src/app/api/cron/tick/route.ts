@@ -11,7 +11,6 @@ import { runAiSummaryTick, runSummaryTick, type AiTickResult } from "@/lib/summa
 import { refreshFeeds, subscribedSourcesAnyone } from "@/lib/premium";
 import { refreshMacro } from "@/lib/fred";
 import { chartsEnabled, warmDaily } from "@/lib/twelvedata";
-import { secProbe } from "@/lib/sec-probe";
 import { summarizePendingFilings } from "@/lib/filing-gemini";
 
 // Making the daily audio waits on ElevenLabs, so give the tick room.
@@ -166,18 +165,11 @@ export async function GET(request: Request) {
       console.error("price history refresh failed", error);
     }
   }
-  // Diagnostics: ?secProbe=tickers|submissions|facts[&cik=320193] checks whether SEC answers this server (one request, max every 5 minutes).
-  let probe: Record<string, unknown> | undefined;
-  const probeFor = new URL(request.url).searchParams.get("secProbe");
-  if (probeFor === "tickers" || probeFor === "submissions" || probeFor === "facts") {
-    const cik = Number(new URL(request.url).searchParams.get("cik") ?? 320193) || 320193;
-    probe = await secProbe(probeFor, cik).catch(() => ({ sent: false, reason: "error" }));
-  }
   let filings: { tried: number; done: number } = { tried: 0, done: 0 };
   try {
     filings = await summarizePendingFilings(2);
   } catch (error) {
     console.error("filing summary tick failed", error);
   }
-  return Response.json({ ok: true, delivered, audio: audio.status, summaries, feeds, ai, relevance, macro, charts, filings, ...(probe ? { secProbe: probe } : {}) });
+  return Response.json({ ok: true, delivered, audio: audio.status, summaries, feeds, ai, relevance, macro, charts, filings });
 }

@@ -1,31 +1,26 @@
 import "server-only";
 
 import { all, get, run } from "./db";
-import { groundedBullets, SECTION_TITLE, type SectionId } from "./engine/sec";
+import type { SectionId } from "./engine/sec";
+import { buildPrompt, checkBullets, checkMeans, feedbackFor, SUMMARY_VERSION, SYSTEM_PROMPT, type Rejection } from "./engine/sec-summary";
 import { geminiEnabled, geminiModel, FALLBACK_GEMINI_MODEL } from "./summaries/gemini";
 import { readSections, writeSections, type SectionDoc } from "./sec";
 
 /**
- * Plain-English bullets for the Business, Risk Factors and MD&A sections of a 10-K or 10-Q. One Gemini request
- * per filing (all its sections together), made once and cached per accession number. Every bullet is checked:
- * a number that is not in the filing's own text, or any advice wording, drops the bullet. With no key, a rate
- * limit, or too few bullets surviving, the page shows the extracted opening text instead.
- * Own backoff (meta 'gemini_filing_backoff') and a daily cap, so it never crowds out the news summaries.
+ * Plain-English bullets for the Business, Risk Factors and MD&A sections of a 10-K or 10-Q, plus one educational
+ * "what this means for you" sentence per section. One Gemini request per filing (all its sections together),
+ * made once and cached per accession number. Each section has a fixed structure in the prompt. Every bullet is
+ * checked (complete sentence, not generic boilerplate, not a duplicate, every number present in the filing text,
+ * no advice); a section with too few good bullets gets one retry with feedback on what was wrong. With no key,
+ * a rate limit, or too few bullets surviving, the page shows the extracted opening text instead.
+ * Own backoff (meta 'gemini_filing_backoff') and a daily cap on requests, so it never crowds out the news summaries.
  */
 const BACKOFF_KEY = "gemini_filing_backoff";
 const BUDGET_KEY = "gemini_filing_budget";
-export const FILINGS_PER_DAY = 25;
+export const FILINGS_PER_DAY = 40;
 const MAX_ATTEMPTS = 3;
-
-const SYSTEM = [
-  "You explain sections of a company's SEC filing to beginner investors.",
-  "For each section, write 3 to 6 bullets. Each bullet is one plain-English sentence under 30 words.",
-  "Use ONLY facts stated in that section's text. Do not add numbers, names, dates, causes or forecasts that are not in the text.",
-  "Keep important figures exactly as written in the text, as numerals with their $ or % signs.",
-  "For risk factors, name the specific risks the company describes, most important first.",
-  "No advice, no opinions, no predictions. Never say whether to buy, sell or hold. No first person. Do not mention item numbers.",
-  "Return JSON only.",
-].join(" ");
+const GOOD = 3; // bullets a section needs on the first pass
+const ENOUGH = 2; // bullets a section needs after the retry
 
 async function backingOff(): Promise<boolean> {
   const row = await get<{ value: string }>("select value from meta where key = ?", [BACKOFF_KEY]).catch(() => undefined);
@@ -69,32 +64,27 @@ function finish(doc: SectionDoc, patch: Partial<SectionDoc>): SectionDoc {
   return next;
 }
 
-export async function summarizeFiling(accession: string, options: { timeoutMs?: number } = {}): Promise<FilingSummaryResult> {
-  const doc = await readSections(accession);
-  if (!doc || doc.status !== "ready" || doc.aiStatus !== "pending" || !doc.sources) return { status: "skipped", reason: "nothing to do" };
-  if (!geminiEnabled()) return { status: "skipped", reason: "no key" };
-  if (await backingOff()) return { status: "skipped", reason: "backoff" };
-  if (!(await takeBudget())) return { status: "skipped", reason: "daily cap" };
-  const ids = Object.keys(doc.sources) as SectionId[];
-  const prompt = ids.map((id) => `Section id: ${id}\nTitle: ${SECTION_TITLE[id]}\nText:\n${doc.sources![id]}`).join("\n\n---\n\n");
+type Row = { id?: string; bullets?: unknown; means?: unknown };
+type Call = { ok: true; rows: Row[]; model: string } | { ok: false; reason: string; status?: number };
+
+async function callGemini(prompt: string, startModel: string, timeoutMs: number): Promise<Call> {
   const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: SYSTEM }] },
-    contents: [{ role: "user", parts: [{ text: `Company filing: ${doc.form} filed ${doc.filed}.\n\n${prompt}` }] }],
+    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: {
-      temperature: 0.1,
-      maxOutputTokens: 4096,
+      temperature: 0.2,
+      maxOutputTokens: 6000,
       responseMimeType: "application/json",
       responseSchema: {
         type: "ARRAY",
-        items: { type: "OBJECT", properties: { id: { type: "STRING" }, bullets: { type: "ARRAY", items: { type: "STRING" } } }, required: ["id", "bullets"] },
+        items: { type: "OBJECT", properties: { id: { type: "STRING" }, bullets: { type: "ARRAY", items: { type: "STRING" } }, means: { type: "STRING" } }, required: ["id", "bullets", "means"] },
       },
     },
   });
-  let model = geminiModel();
-  const attempts = (doc.aiAttempts ?? 0) + 1;
+  let model = startModel;
   for (let tries = 0; tries < 2; tries++) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 40_000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
@@ -108,42 +98,99 @@ export async function summarizeFiling(accession: string, options: { timeoutMs?: 
       }
       if (!response.ok) {
         console.error(`filing summary: Gemini answered ${response.status}`);
-        await setBackoff(response.status === 429 || response.status >= 500 ? 10 * 60_000 : 30 * 60_000);
-        await writeSections(finish(doc, { aiAttempts: attempts, aiStatus: attempts >= MAX_ATTEMPTS ? "failed" : "pending" }));
-        return { status: "failed", reason: `status ${response.status}` };
+        return { ok: false, reason: `status ${response.status}`, status: response.status };
       }
       const json = (await response.json()) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
       const text = (json.candidates?.[0]?.content?.parts ?? []).filter((part) => !part.thought).map((part) => part.text ?? "").join("");
-      const rows = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")) as { id?: string; bullets?: unknown }[];
-      const ai: Partial<Record<SectionId, string[]>> = {};
-      for (const row of Array.isArray(rows) ? rows : []) {
-        const id = row.id as SectionId;
-        if (!ids.includes(id)) continue;
-        const kept = groundedBullets(doc.sources![id] ?? "", row.bullets);
-        // Fewer than two checked bullets is not a summary; the extracted text stays for that section.
-        if (kept.length >= 2) ai[id] = kept;
-      }
-      const ok = Object.keys(ai).length > 0;
-      await writeSections(finish(doc, { ai, model, aiAttempts: attempts, aiStatus: ok ? "done" : attempts >= MAX_ATTEMPTS ? "failed" : "pending" }));
-      await setBackoff(null);
-      return ok ? { status: "done", sections: Object.keys(ai).length } : { status: "failed", reason: "no grounded bullets" };
+      const rows = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")) as Row[];
+      return { ok: true, rows: Array.isArray(rows) ? rows : [], model };
     } catch (error) {
       console.error(`filing summary: ${(error as Error).name === "AbortError" ? "timeout" : "bad response"}`);
-      await setBackoff(5 * 60_000);
-      await writeSections(finish(doc, { aiAttempts: attempts, aiStatus: attempts >= MAX_ATTEMPTS ? "failed" : "pending" }));
-      return { status: "failed", reason: "timeout or bad response" };
+      return { ok: false, reason: "timeout or bad response" };
     } finally {
       clearTimeout(timer);
     }
   }
-  return { status: "failed", reason: "model not found" };
+  return { ok: false, reason: "model not found" };
 }
 
-/** Cron: summarize filings that are still waiting (at most `max` requests per tick, one at a time). */
+type Section = { bullets: string[]; means: string | null; rejected: Rejection[] };
+
+function review(rows: Row[], sources: Partial<Record<SectionId, string>>, ids: SectionId[]): Partial<Record<SectionId, Section>> {
+  const out: Partial<Record<SectionId, Section>> = {};
+  for (const row of rows) {
+    const id = row.id as SectionId;
+    if (!ids.includes(id) || out[id]) continue;
+    const { kept, rejected } = checkBullets(id, sources[id] ?? "", row.bullets);
+    out[id] = { bullets: kept, means: checkMeans(row.means), rejected };
+  }
+  return out;
+}
+
+export async function summarizeFiling(accession: string, options: { timeoutMs?: number } = {}): Promise<FilingSummaryResult> {
+  const doc = await readSections(accession);
+  if (!doc || doc.status !== "ready" || doc.aiStatus !== "pending" || !doc.sources) return { status: "skipped", reason: "nothing to do" };
+  if (doc.v !== SUMMARY_VERSION) return { status: "skipped", reason: "needs re-extraction" };
+  if (!geminiEnabled()) return { status: "skipped", reason: "no key" };
+  if (await backingOff()) return { status: "skipped", reason: "backoff" };
+  if (!(await takeBudget())) return { status: "skipped", reason: "daily cap" };
+  const sources = doc.sources;
+  const ids = Object.keys(sources) as SectionId[];
+  const company = doc.company || "the company";
+  const attempts = (doc.aiAttempts ?? 0) + 1;
+  const timeoutMs = options.timeoutMs ?? 40_000;
+  const fail = async (reason: string, status?: number): Promise<FilingSummaryResult> => {
+    await setBackoff(status === 429 || (status ?? 0) >= 500 ? 10 * 60_000 : status ? 30 * 60_000 : 5 * 60_000);
+    await writeSections(finish(doc, { aiAttempts: attempts, aiStatus: attempts >= MAX_ATTEMPTS ? "failed" : "pending" }));
+    return { status: "failed", reason };
+  };
+
+  const first = await callGemini(buildPrompt({ company, form: doc.form, filed: doc.filed, sections: ids.map((id) => ({ id, text: sources[id]! })) }), geminiModel(), timeoutMs);
+  if (!first.ok) return fail(first.reason, first.status);
+  let model = first.model;
+  const result = review(first.rows, sources, ids);
+
+  // One retry, only for sections with too few good bullets, telling the model what was wrong.
+  const weak = ids.filter((id) => (result[id]?.bullets.length ?? 0) < GOOD);
+  if (weak.length && (await takeBudget())) {
+    const feedback = Object.fromEntries(weak.map((id) => [id, feedbackFor(result[id]?.rejected ?? [])])) as Partial<Record<SectionId, string>>;
+    const second = await callGemini(buildPrompt({ company, form: doc.form, filed: doc.filed, sections: weak.map((id) => ({ id, text: sources[id]! })), feedback }), model, timeoutMs);
+    if (second.ok) {
+      model = second.model;
+      const again = review(second.rows, sources, weak);
+      for (const id of weak) {
+        const retry = again[id];
+        if (retry && retry.bullets.length > (result[id]?.bullets.length ?? 0)) result[id] = { ...retry, means: retry.means ?? result[id]?.means ?? null };
+      }
+    }
+  }
+
+  const ai: Partial<Record<SectionId, string[]>> = { ...doc.ai };
+  const means: Partial<Record<SectionId, string>> = { ...doc.means };
+  const remaining: Partial<Record<SectionId, string>> = {};
+  let fresh = 0;
+  for (const id of ids) {
+    const section = result[id];
+    if (section && section.bullets.length >= ENOUGH) {
+      ai[id] = section.bullets;
+      if (section.means) means[id] = section.means;
+      else delete means[id];
+      fresh++;
+    } else remaining[id] = sources[id];
+  }
+  const left = Object.keys(remaining).length;
+  const status = !left ? "done" : attempts >= MAX_ATTEMPTS ? "failed" : "pending";
+  // Sections that failed keep their old summary (if any) and are tried again on a later pass.
+  await writeSections(finish(doc, { ai, means, model, aiAttempts: attempts, aiStatus: status, sources: left ? remaining : undefined }));
+  if (fresh) await setBackoff(null);
+  return fresh ? { status: "done", sections: fresh } : { status: "failed", reason: "no usable bullets" };
+}
+
+/** Cron: summarize filings that are still waiting (at most `max` per tick, one at a time). */
 export async function summarizePendingFilings(max = 2): Promise<{ tried: number; done: number }> {
   const rows = await all<{ id: string }>(
-    "select id from documents where kind = 'sec_sections' and json_extract(payload, '$.aiStatus') = 'pending' order by json_extract(payload, '$.at') limit ?",
-    [max],
+    "select id from documents where kind = 'sec_sections' and json_extract(payload, '$.aiStatus') = 'pending' and json_extract(payload, '$.v') = ? order by json_extract(payload, '$.at') limit ?",
+    [SUMMARY_VERSION, max],
   ).catch(() => []);
   let done = 0;
   for (const row of rows) {

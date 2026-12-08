@@ -513,8 +513,13 @@ export function extractSections(text: string, form: string, maxChars = 24_000): 
       const body = (end < 0 ? rest.slice(0, 200_000) : rest.slice(0, end)).trim();
       if (body.length > best.length) best = body;
     }
-    // A heading with almost nothing under it is a pointer ("see the annual report"), not a section.
-    if (best.length >= 400) out[rule.id] = best.slice(0, maxChars);
+    // The heading's own tail ("and Analysis of Financial Condition...") is not content.
+    best = best.replace(/^(?:and\s+analysis\s+of\s+financial\s+condition\s+and\s+results\s+of\s+operations|of\s+financial\s+condition[^\n]*|for\s+investors?[^\n]*)\s*\n/i, "").trim();
+    // A heading with almost nothing under it, or a short pointer to another document ("see the annual report"),
+    // is a cross-reference, not a section.
+    if (best.length < 400) continue;
+    if (best.length < 1500 && /incorporated\s+(?:herein\s+)?by\s+reference|\bsee\b[^.]{0,120}\b(?:annual report|form 10-k|proxy statement)|\brefer to\b[^.]{0,120}\b(?:annual report|form 10-k)/i.test(best)) continue;
+    out[rule.id] = best.slice(0, maxChars);
   }
   return out;
 }
@@ -554,20 +559,4 @@ export function groundedBullets(source: string, bullets: unknown): string[] {
     out.push(bullet);
   }
   return out.slice(0, 6);
-}
-
-/**
- * Trims a section to what one model request should carry. Risk factors run long, so they keep every short
- * heading-like line (each risk's one-sentence title) plus the opening text; other sections keep their opening.
- */
-export function condenseSection(id: SectionId, text: string, maxChars = 24_000): string {
-  if (text.length <= maxChars) return text;
-  if (id !== "risks") return text.slice(0, maxChars);
-  const headings = text.split("\n").map((line) => line.trim()).filter((line) => line.length >= 40 && line.length <= 260 && /[.]$/.test(line));
-  let list = "";
-  for (const line of headings) {
-    if (list.length + line.length > maxChars / 2) break;
-    list += `- ${line}\n`;
-  }
-  return `${list ? `Risk headings:\n${list}\n` : ""}Opening text:\n${text.slice(0, maxChars - list.length - 40)}`;
 }

@@ -3,7 +3,7 @@ import "server-only";
 import { getCompanyNews, getMetric, getProfile, getQuote } from "./finnhub/client";
 import type { LiveNews } from "./finnhub/map";
 import type { Filing } from "./engine/sec";
-import { getFinancials, getSubmissions, lookupTicker, tickerMap, prepareSections, readSections, secBlocked, type SectionDoc } from "./sec";
+import { getFinancials, getSubmissions, lookupTicker, tickerMap, prepareSections, readSections, secBlocked, sectionsStale, type SectionDoc } from "./sec";
 import { summarizeFiling } from "./filing-gemini";
 import type { FeedItem } from "./subscriptions";
 
@@ -51,13 +51,13 @@ export async function loadResearch(rawTicker: string) {
 }
 
 /** Work done after the page is sent: extract the latest 10-K/10-Q sections, then summarize them (once each). */
-export async function warmFilings(filings: (Filing | null)[], docs: (SectionDoc | null)[]): Promise<void> {
+export async function warmFilings(filings: (Filing | null)[], docs: (SectionDoc | null)[], company?: string): Promise<void> {
   for (let index = 0; index < filings.length; index++) {
     const filing = filings[index];
     if (!filing || filing.form === "20-F") continue;
     let doc = docs[index];
-    if (!doc) doc = await prepareSections(filing).catch(() => null);
-    if (doc && doc.aiStatus === "pending") await summarizeFiling(doc.accession).catch(() => undefined);
+    if (!doc || sectionsStale(doc)) doc = (await prepareSections(filing, { company }).catch(() => null)) ?? doc;
+    if (doc && !sectionsStale(doc) && doc.aiStatus === "pending") await summarizeFiling(doc.accession).catch(() => undefined);
   }
 }
 

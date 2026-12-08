@@ -529,6 +529,8 @@ table.mini td { text-align: right; }
 .filing-head { display: grid; gap: 2px; }
 .filing-section h4 { margin: 6px 0 4px; font-size: 15px; }
 .bullets { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 15px; line-height: 1.45; }
+.means { margin: 8px 0 0; padding: 8px 10px; border-left: 3px solid var(--line); background: var(--bg-2); border-radius: 0 10px 10px 0; color: var(--muted); }
+.means strong { color: var(--ink); }
 .excerpt { white-space: pre-line; margin: 0; color: var(--muted); }
 .badge.form { color: var(--ink); background: var(--bg-2); border-radius: 6px; padding: 2px 6px; letter-spacing: 0.02em; }
 .plain-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; }

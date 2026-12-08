@@ -14,7 +14,7 @@ import { compact, money, signedPct } from "@/lib/format";
 import { pageWorld } from "@/lib/page-world";
 import { getSubscriptions, readFeeds, subscribedStories } from "@/lib/premium";
 import { loadResearch, matchingFeedItems, warmFilings } from "@/lib/research";
-import type { SectionDoc } from "@/lib/sec";
+import { sectionsStale, type SectionDoc } from "@/lib/sec";
 import { ensureLinks, ensureSummaries, readSummaries } from "@/lib/summaries/store";
 
 export const maxDuration = 60;
@@ -126,7 +126,10 @@ function FilingSummary({ title, filing, doc }: { title: string; filing: Filing; 
             <div key={id} className="filing-section">
               <h4>{SECTION_TITLE[id]}</h4>
               {bullets?.length ? (
-                <ul className="bullets">{bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul>
+                <>
+                  <ul className="bullets">{bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul>
+                  {doc.means?.[id] ? <p className="means small"><strong>What this means for you:</strong> {doc.means[id]}</p> : null}
+                </>
               ) : (
                 <>
                   <p className="small excerpt">{doc.sections[id]?.excerpt || "This section has no plain summary yet."}</p>
@@ -177,8 +180,8 @@ async function Body({ params, searchParams }: { params: Promise<Params>; searchP
   if (data.latest10K || data.latest10Q) {
     const filings = [data.latest10K, data.latest10Q];
     const docs = [data.sections10K, data.sections10Q];
-    if (filings.some((filing, index) => filing && filing.form !== "20-F" && (!docs[index] || docs[index]?.aiStatus === "pending"))) {
-      after(() => warmFilings(filings, docs).catch(() => undefined));
+    if (filings.some((filing, index) => filing && filing.form !== "20-F" && (!docs[index] || sectionsStale(docs[index]) || docs[index]?.aiStatus === "pending"))) {
+      after(() => warmFilings(filings, docs, data.name).catch(() => undefined));
     }
   }
 

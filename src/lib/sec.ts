@@ -5,7 +5,6 @@ import { secUserAgent } from "./sec-ua";
 import { database, get, run } from "./db";
 import {
   buildFinancials,
-  condenseSection,
   excerpt,
   extractSections,
   htmlToText,
@@ -20,6 +19,7 @@ import {
   type Submissions,
   type TickerEntry,
 } from "./engine/sec";
+import { sampleSection, SUMMARY_VERSION } from "./engine/sec-summary";
 
 /**
  * SEC EDGAR access. SEC asks every automated client to identify itself with a User-Agent that has contact
@@ -208,6 +208,11 @@ export type SectionDoc = {
   /** Condensed source text, kept only until the plain-English summary is done (or given up on). */
   sources?: Partial<Record<SectionId, string>>;
   ai?: Partial<Record<SectionId, string[]>>;
+  /** One educational sentence per section ("what this means for you"). */
+  means?: Partial<Record<SectionId, string>>;
+  /** Summary pipeline version. Older documents are re-extracted and re-summarized the next time they are viewed. */
+  v?: number;
+  company?: string;
   aiStatus?: "done" | "failed" | "pending";
   aiAttempts?: number;
   model?: string;
@@ -224,23 +229,36 @@ export async function writeSections(doc: SectionDoc): Promise<void> {
   await writeDoc(SECTION_KIND, doc.accession, doc);
 }
 
-/** Fetches a 10-K or 10-Q primary document once and stores its Business, Risk Factors and MD&A sections. */
-export async function prepareSections(filing: Filing): Promise<SectionDoc | null> {
+export function sectionsStale(doc: SectionDoc | null): boolean {
+  return Boolean(doc) && doc!.v !== SUMMARY_VERSION;
+}
+
+/**
+ * Fetches a 10-K or 10-Q primary document once and stores its Business, Risk Factors and MD&A sections.
+ * A document from an older pipeline version is re-extracted (one SEC request); the old summary stays on the
+ * page until the new one replaces it.
+ */
+export async function prepareSections(filing: Filing, options: { company?: string } = {}): Promise<SectionDoc | null> {
   const existing = await readSections(filing.accession);
-  if (existing) return existing;
+  if (existing && !sectionsStale(existing)) return existing;
   const response = await secFetch(filing.url, 25_000);
-  if (!response.ok) return null;
+  if (!response.ok) return existing;
   const text = htmlToText(response.text);
   const found = extractSections(text, filing.form, 250_000);
   const ids = Object.keys(found) as SectionId[];
+  const sources = Object.fromEntries(ids.map((id) => [id, sampleSection(id, found[id]!)]));
   const doc: SectionDoc = {
     accession: filing.accession,
     form: filing.form,
     filed: filing.filed,
     url: filing.url,
     status: ids.length ? "ready" : "none",
-    sections: Object.fromEntries(ids.map((id) => [id, { excerpt: excerpt(found[id]!), chars: found[id]!.length }])),
-    sources: Object.fromEntries(ids.map((id) => [id, condenseSection(id, found[id]!)])),
+    sections: Object.fromEntries(ids.map((id) => [id, { excerpt: excerpt(id === "risks" ? found[id]! : sources[id]!), chars: found[id]!.length }])),
+    sources,
+    ai: existing?.ai,
+    means: existing?.means,
+    v: SUMMARY_VERSION,
+    company: options.company ?? existing?.company,
     aiStatus: ids.length ? "pending" : undefined,
     aiAttempts: 0,
     at: new Date().toISOString(),
