@@ -4,6 +4,8 @@
  * cost, and the difference between the sale proceeds (minus fees) and that cost is the realized gain.
  */
 
+import { resolveSymbol } from "./symbols";
+
 export type LotSide = "buy" | "sell";
 
 export type Lot = {
@@ -83,7 +85,7 @@ export type LotDraft = { ticker: string; side: LotSide; shares: number; price: n
 
 /** Validates a transaction typed into the form. Returns a plain message on a problem. */
 export function readLotDraft(input: Record<string, unknown>, today: string): { ok: true; draft: LotDraft } | { ok: false; error: string } {
-  const ticker = String(input.ticker ?? "").trim().toUpperCase();
+  const ticker = resolveSymbol(String(input.ticker ?? ""));
   const side: LotSide = String(input.side ?? "buy") === "sell" ? "sell" : "buy";
   const shares = Number(input.shares);
   const price = Number(input.price);
@@ -130,38 +132,79 @@ export function parseLotsCsv(text: string, today: string): { mode: "holdings" | 
   const feesAt = at("fees", "fee", "commission");
   const noteAt = at("note", "notes", "memo");
   const mode = sideAt >= 0 || (priceAt >= 0 && costAt < 0) ? "lots" : "holdings";
-  if (tickerAt < 0 || sharesAt < 0 || (mode === "lots" ? priceAt < 0 : costAt < 0)) {
-    return { mode, rows: [], errors: ["Expected a header row: ticker, shares, cost_basis, purchase_date — or date, ticker, side, shares, price."] };
+  // No header row: someone pasted just "AMZN,5,180" or "2026-03-12,AMZN,buy,5,180". Work out the columns from the first row.
+  const headerless = tickerAt < 0 || sharesAt < 0 || (mode === "lots" ? priceAt < 0 : costAt < 0);
+  let cols: { ticker: number; shares: number; price: number; date: number; side: number; fees: number };
+  let lotsMode = mode === "lots";
+  if (headerless) {
+    const first = splitCells(lines[0]);
+    const isDate = (cell: string) => normalizeDate(cell) !== null;
+    const isSide = (cell: string) => /^(buy|bought|b|sell|sold|s)$/i.test(cell);
+    if (first.length >= 4 && isDate(first[0])) {
+      // date, ticker, [side], shares, price
+      const sideAt1 = isSide(first[2] ?? "");
+      cols = { date: 0, ticker: 1, side: sideAt1 ? 2 : -1, shares: sideAt1 ? 3 : 2, price: sideAt1 ? 4 : 3, fees: -1 };
+      lotsMode = sideAt1;
+    } else if (first.length >= 2 && !isDate(first[0])) {
+      // ticker, shares, cost per share, [date]
+      cols = { ticker: 0, shares: 1, price: 2, date: 3, side: -1, fees: -1 };
+    } else {
+      return { mode, rows: [], errors: ["Expected columns: ticker, shares, cost_basis, purchase_date — or date, ticker, side, shares, price."] };
+    }
+  } else {
+    cols = { ticker: tickerAt, shares: sharesAt, price: mode === "lots" ? priceAt : costAt, date: dateAt, side: sideAt, fees: feesAt };
   }
+  const dataLines = headerless ? lines : lines.slice(1);
+  const firstRowNumber = headerless ? 1 : 2;
   const rows: CsvLot[] = [];
   const errors: string[] = [];
-  lines.slice(1).forEach((line, index) => {
-    const cells = line.split(",").map((cell) => cell.trim().replace(/^"|"$/g, ""));
-    const sideText = sideAt >= 0 ? (cells[sideAt] ?? "").toLowerCase() : "buy";
+  dataLines.forEach((line, index) => {
+    const cells = splitCells(line);
+    const rowNo = index + firstRowNumber;
+    const sideText = cols.side >= 0 ? (cells[cols.side] ?? "").toLowerCase() : "buy";
     const side: LotSide | null = /^(buy|bought|b)$/.test(sideText) ? "buy" : /^(sell|sold|s)$/.test(sideText) ? "sell" : null;
-    const rawDate = dateAt >= 0 ? cells[dateAt] ?? "" : "";
+    const rawDate = cols.date >= 0 ? cells[cols.date] ?? "" : "";
     // A blank date (or no date column) means the purchase date is unknown, not today.
     const date = normalizeDate(rawDate) ?? (rawDate ? null : UNKNOWN_DATE);
+    const typed = (cells[cols.ticker] ?? "").trim();
+    const ticker = resolveSymbol(typed);
+    const sharesText = (cells[cols.shares] ?? "").replace(/[$,]/g, "");
+    const priceText = cols.price >= 0 ? (cells[cols.price] ?? "").replace(/[$,]/g, "") : "";
     const read = readLotDraft(
       {
-        ticker: cells[tickerAt],
+        ticker,
         side: side ?? "buy",
-        shares: Number((cells[sharesAt] ?? "").replace(/[$,]/g, "")),
-        price: Number((cells[mode === "lots" ? priceAt : costAt] ?? "").replace(/[$,]/g, "")),
-        fees: feesAt >= 0 ? (cells[feesAt] ?? "").replace(/[$,]/g, "") : "",
-        note: noteAt >= 0 ? cells[noteAt] : "",
+        shares: Number(sharesText),
+        price: Number(priceText),
+        fees: cols.fees >= 0 ? (cells[cols.fees] ?? "").replace(/[$,]/g, "") : "",
+        note: noteAt >= 0 && !headerless ? cells[noteAt] : "",
         at: date ?? "bad",
         unknownDate: date === UNKNOWN_DATE ? "on" : "",
       },
       today,
     );
     if (!side || date === null || !read.ok) {
-      errors.push(`Row ${index + 2} could not be read.`);
+      const reason = !typed
+        ? "no ticker"
+        : !/^[A-Z][A-Z.\-]{0,9}$/.test(ticker)
+          ? `\u201c${typed}\u201d is not a ticker or a company name Ticq knows`
+          : !side
+            ? "the side has to be buy or sell"
+            : date === null
+              ? `the date \u201c${rawDate}\u201d could not be read`
+              : !read.ok
+                ? read.error.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase())
+                : "could not be read";
+      errors.push(`Row ${rowNo} could not be read: ${reason}.`);
       return;
     }
     rows.push(read.draft);
   });
-  return { mode, rows, errors };
+  return { mode: lotsMode ? "lots" : "holdings", rows, errors };
+}
+
+function splitCells(line: string): string[] {
+  return line.split(",").map((cell) => cell.trim().replace(/^"|"$/g, ""));
 }
 
 function normalizeDate(text: string): string | null {

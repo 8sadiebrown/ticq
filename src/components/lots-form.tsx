@@ -2,8 +2,9 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { addLot } from "@/lib/actions";
+import { resolveSymbol } from "@/lib/engine/symbols";
 
-type Option = { ticker: string; name: string; price: number };
+type Option = { ticker: string; name: string; price: number | null };
 
 /**
  * Add-transaction form: ticker with autocomplete, buy/sell, date (today by default), shares, price prefilled
@@ -39,20 +40,24 @@ export function AddLotForm({
   const priceId = useId();
   const tickerId = useId();
   const listId = useId();
-  const query = ticker.trim().toUpperCase();
+  const typed = ticker.trim().toUpperCase();
+  // Suggestions match what was typed and, when that is a company name ("GOOGLE"), its ticker (GOOGL) too.
+  const alias = resolveSymbol(typed);
   const suggestions = useMemo(() => {
+    const query = typed;
     const starts = options.filter((option) => option.ticker.startsWith(query));
-    const named = options.filter((option) => !option.ticker.startsWith(query) && option.name.toUpperCase().includes(query));
+    const named = options.filter((option) => !starts.includes(option) && (option.name.toUpperCase().includes(query) || (alias !== undefined && option.ticker === alias)));
     return [...starts, ...named].slice(0, 8);
-  }, [options, query]);
-  const showSuggestions = open && suggestions.length > 0 && !(suggestions.length === 1 && suggestions[0].ticker === query);
+  }, [options, typed, alias]);
+  const showSuggestions = open && suggestions.length > 0 && !(suggestions.length === 1 && suggestions[0].ticker === typed);
   const pick = (value: string) => {
     setTicker(value);
     setOpen(false);
     const quote = priceOf(value);
     if (quote && !priceTouched) setPrice(quote.toFixed(2));
   };
-  const symbol = ticker.trim().toUpperCase();
+  // "Amazon" or "google" is the company, not a ticker: look it up by its ticker (AMZN, GOOGL).
+  const symbol = resolveSymbol(ticker);
   // Prefill with the live quote when there is one .
   useEffect(() => {
     if (!/^[A-Z][A-Z.\-]{0,9}$/.test(symbol) || live[symbol] !== undefined) return;
@@ -114,7 +119,13 @@ export function AddLotForm({
             aria-controls={listId}
             aria-autocomplete="list"
             onFocus={() => setOpen(true)}
-            onBlur={() => setTimeout(() => setOpen(false), 150)}
+            onBlur={() =>
+              setTimeout(() => {
+                setOpen(false);
+                // Leaving the field with a company name in it turns it into the ticker.
+                setTicker((current) => resolveSymbol(current) || current);
+              }, 150)
+            }
             onChange={(event) => {
               const next = event.target.value.toUpperCase();
               setTicker(next);
@@ -136,7 +147,7 @@ export function AddLotForm({
                   >
                     <span className="ticker">{option.ticker}</span>
                     <span className="muted">{option.name}</span>
-                    {option.price > 0 ? <span className="num faint">${option.price.toFixed(2)}</span> : null}
+                    {typeof option.price === "number" && option.price > 0 ? <span className="num faint">${option.price.toFixed(2)}</span> : null}
                   </button>
                 </li>
               ))}
@@ -165,7 +176,7 @@ export function AddLotForm({
         <label className="field span-2">Note<input name="note" maxLength={140} placeholder="Optional, e.g. bought on the dip" /></label>
       </div>
       <p className="faint small" style={{ margin: 0 }}>
-        {known ? `${known.name} · current price $${known.price.toFixed(2)}. ` : ""}
+        {known && typeof known.price === "number" && known.price > 0 ? `${known.name} · current price $${known.price.toFixed(2)}. ` : known ? `${known.name}. ` : ""}
         {book === "practice" && typeof cash === "number" ? `Practice cash: $${cash.toLocaleString("en-US", { maximumFractionDigits: 2 })}.` : ""}
       </p>
       <button className="btn" type="submit">Add transaction</button>
