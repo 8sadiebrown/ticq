@@ -61,7 +61,7 @@ export function Shell({
         : "";
   const sub = GROUPS[group] ?? [];
   return (
-    <div className="shell">
+    <div className={path.startsWith("/onboarding") ? "shell shell-onboarding" : "shell"}>
       <a className="skip" href="#content">Skip to content</a>
       <aside className="side">
         <Link href="/brief" className="brand" aria-label="Ticq home">

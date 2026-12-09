@@ -19,7 +19,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string }
   const world = await pageWorld();
   const brokers = brokerageOptions(process.env);
   return (
-    <div className="grid" style={{ maxWidth: 760 }}>
+    <div data-narrow className="grid" style={{ maxWidth: 760 }}>
       <p className="kicker">Settings</p>
       <h1>Your Ticq</h1>
       <SaveForm action={saveSettings} label="Save">

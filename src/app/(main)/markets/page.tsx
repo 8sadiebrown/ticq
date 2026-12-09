@@ -77,6 +77,7 @@ async function Body() {
         <h1>Markets</h1>
       </header>
 
+      <div className="markets-cols">
       <section className="grid" aria-labelledby="g-indexes">
         <h2 id="g-indexes">US stock indexes</h2>
         <div className="list">
@@ -166,6 +167,7 @@ async function Body() {
         <Tiles items={board.crypto} kind="crypto" />
         <p className="faint small">Live crypto quotes from Finnhub (Binance market data), which trade around the clock. Crypto is volatile and Ticq shows it for information only.</p>
       </section>
+      </div>
     </div>
   );
 }
