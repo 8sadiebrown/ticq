@@ -585,3 +585,12 @@ table.mini td { text-align: right; }
 @media (min-width: 768px) {
   #content > [data-narrow] { margin-inline: auto; }
 }
+
+/* About page */
+.about-p { font-size: 17px; line-height: 1.6; margin: 0; }
+.about-public { padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); }
+.about-public-inner { max-width: 720px; margin: 0 auto; display: grid; gap: 20px; }
+@media (min-width: 768px) {
+  .about-public { padding: 48px 40px 64px; }
+}
+.side .foot a.foot-about { font-size: 13px; color: var(--faint); padding-left: 12px; }

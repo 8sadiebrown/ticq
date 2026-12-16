@@ -192,6 +192,18 @@ More phone and desktop captures are in [`docs/screenshots/`](docs/screenshots/).
 
 Ticq is an educational project. It is for education and information. It is not financial, investment, tax, or legal advice. Nothing in the product is a recommendation to buy or sell a security. Impact figures, practice results, and the calculator are illustrations, not guarantees.
 
+## About
+
+### About Ticq
+
+Ticq (pronounced "tick") is a market news app for people who are new to investing. Most finance apps tell you what happened. Ticq tells you why it matters to you. Every market move is explained in three steps: what caused it, what effect it had, and what it means for you and the stocks you own.
+
+Each morning Ticq puts together a short brief from real market news, which you can listen to or read. It also tracks live prices, charts and economic data, and it pulls companies' SEC filings and summarizes them in plain English, with tips on what to look for before you invest. When you add your portfolio, the news gets personalized to what you actually own.
+
+### About the author
+
+Ticq was designed and built by Sadie Brown, a student at Emory University. The idea came from her economics professor's "Ripped from the Headlines" assignments, which pair real news stories with micro and macro questions and show how what's in the news connects to the economy and to your own money. Ticq brings that same habit to investing. It runs on Next.js and TypeScript, pulls real data from Finnhub, Twelve Data, FRED and the SEC, and uses AI to write plain-English summaries that keep the real numbers.
+
 ## Author
 
 Built by Sadie Brown ([@8sadiebrown](https://github.com/8sadiebrown)).

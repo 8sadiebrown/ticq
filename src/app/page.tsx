@@ -32,7 +32,7 @@ export default function HomePage() {
         ))}
       </div>
       <p className="disclaimer" style={{ marginTop: 28 }}>
-        Ticq is educational. It is not investment advice. A tick is the smallest move a stock price can make. Ticq explains the moves that matter to the stocks you follow.
+        <Link href="/about">About Ticq</Link>. Ticq is educational. It is not investment advice. A tick is the smallest move a stock price can make. Ticq explains the moves that matter to the stocks you follow.
       </p>
     </div>
   );

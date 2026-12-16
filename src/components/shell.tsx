@@ -82,6 +82,7 @@ export function Shell({
         <div className="foot">
           <Link href="/alerts"><Bell aria-hidden="true" /> Alerts{unread ? ` (${unread})` : ""}</Link>
           <Link href="/settings"><Settings aria-hidden="true" /> Settings</Link>
+          <Link href="/about" className="foot-about">About Ticq</Link>
         </div>
       </aside>
       <div className="main">
@@ -105,6 +106,7 @@ export function Shell({
                 <Link href="/research">Research a stock</Link>
                 <Link href="/settings">Settings</Link>
                 <Link href="/alerts">Alerts</Link>
+                <Link href="/about">About Ticq</Link>
                 <form action={logout}><button type="submit">Sign out</button></form>
               </div>
             </details>

@@ -85,6 +85,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string }
         </ul>
       </section>
       <form action={logout}><button className="btn-ghost" type="submit">Sign out</button></form>
+      <p className="muted small"><Link href="/about">About Ticq</Link></p>
     </div>
   );
 }
