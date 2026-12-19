@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readSession, SESSION_COOKIE } from "./lib/session";
 
-const PUBLIC = [/^\/$/, /^\/login$/, /^\/signup$/, /^\/about$/, /^\/privacy$/, /^\/support$/, /^\/terms$/, /^\/api\/auth\//, /^\/api\/cron\//, /^\/api\/health$/, /^\/pwa\//, /^\/sw\.js$/, /^\/manifest\.webmanifest$/];
+const PUBLIC = [/^\/$/, /^\/login$/, /^\/signup$/, /^\/about$/, /^\/privacy$/, /^\/support$/, /^\/terms$/, /^\/api\/auth\//, /^\/api\/cron\//, /^\/api\/health$/, /^\/api\/push\/ios$/, /^\/pwa\//, /^\/sw\.js$/, /^\/manifest\.webmanifest$/];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
