@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { demoLogin } from "@/lib/actions";
 import { Mark } from "@/components/mark";
+import { LegalLinks } from "@/components/legal-links";
 
 export default function HomePage() {
   return (
@@ -34,6 +35,7 @@ export default function HomePage() {
       <p className="disclaimer" style={{ marginTop: 28 }}>
         <Link href="/about">About Ticq</Link>. Ticq is educational. It is not investment advice. A tick is the smallest move a stock price can make. Ticq explains the moves that matter to the stocks you follow.
       </p>
+      <LegalLinks />
     </div>
   );
 }

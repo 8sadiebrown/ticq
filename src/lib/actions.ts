@@ -16,6 +16,7 @@ import { badgesFor, generateDailyQuiz, nextStreak, scoreQuiz } from "./engine/ma
 import { bootstrap } from "./seed";
 import { localDateKeyInZone, resolveTimeZone } from "./engine/time";
 import { currentUser } from "./auth";
+import { deleteUserAccount, DEMO_USER_ID } from "./account";
 import type { QuizStory } from "./engine/market";
 
 async function refresh() {
@@ -66,6 +67,18 @@ export async function signup(formData: FormData) {
 export async function logout() {
   (await cookies()).delete(SESSION_COOKIE);
   redirect("/");
+}
+
+/** Settings > Delete account. Requires typing DELETE. The shared demo account can never be deleted. */
+export async function deleteAccount(formData: FormData) {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  if (user.id === DEMO_USER_ID) redirect("/settings?delete=demo#delete-account");
+  if (String(formData.get("confirm") || "").trim() !== "DELETE") redirect("/settings?delete=confirm#delete-account");
+  const deleted = await deleteUserAccount(user.id);
+  if (!deleted) redirect("/settings?delete=demo#delete-account");
+  (await cookies()).delete(SESSION_COOKIE);
+  redirect("/login?deleted=1");
 }
 
 

@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { articleLink, ensureLinks, ensureSummaries, readLinks } from "@/lib/summaries/store";
 import { needsResolve } from "@/lib/summaries/links";
 import Link from "next/link";
+import { ShareButton } from "@/components/share-button";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { byline, cleanCopy, isGenericLine, sameText } from "@/lib/copy";
 import { holdingChips, publishedIso, signedDollars } from "@/components/story";
@@ -72,7 +73,10 @@ async function Read({ params, searchParams }: Props) {
 
   return (
     <article className="read">
-      <Link className="back" href={back.href}><ArrowLeft size={18} aria-hidden="true" /> {back.label}</Link>
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <Link className="back" href={back.href}><ArrowLeft size={18} aria-hidden="true" /> {back.label}</Link>
+        <ShareButton title={story.headline} path={"/story/" + encodeURIComponent(story.id)} />
+      </div>
       {meta || subscribed ? <p className="s-meta">{meta}{subscribed ? <span className="sub-badge">You subscribe</span> : null}</p> : null}
       <h1>{story.headline}</h1>
       {summary ? <p className="lede">{summary}</p> : null}

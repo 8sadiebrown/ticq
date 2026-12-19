@@ -7,14 +7,16 @@ import { brokerageOptions } from "@/lib/engine/providers";
 import Link from "next/link";
 import { pageWorld } from "@/lib/page-world";
 import { COMMON_ZONES, resolveTimeZone } from "@/lib/engine/time";
+import { DeleteAccountForm } from "@/components/delete-account";
+import { LegalLinks } from "@/components/legal-links";
 
 export const metadata = { title: "Settings" };
 
-export default function Page({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+export default function Page({ searchParams }: { searchParams: Promise<{ saved?: string; delete?: string }> }) {
   return <Suspense fallback={<p className="muted">Loading settings…</p>}><Body searchParams={searchParams} /></Suspense>;
 }
 
-async function Body({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; delete?: string }> }) {
   const query = await searchParams;
   const world = await pageWorld();
   const brokers = brokerageOptions(process.env);
@@ -85,7 +87,20 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string }
         </ul>
       </section>
       <form action={logout}><button className="btn-ghost" type="submit">Sign out</button></form>
-      <p className="muted small"><Link href="/about">About Ticq</Link></p>
+      <section className="panel" id="delete-account" aria-labelledby="delete-title">
+        <h2 id="delete-title">Delete account</h2>
+        {world.user.id === "user_demo" ? (
+          <p className="muted small" style={{ margin: 0 }}>The demo account is shared by everyone who tries Ticq, so it can&apos;t be deleted. Create your own account if you want one you can delete.</p>
+        ) : (
+          <>
+            <p className="muted small" style={{ marginTop: 0 }}>Permanently deletes your account and everything saved with it: your profile and settings, watchlist, portfolios and transactions, alerts, and club membership. This can&apos;t be undone.</p>
+            {query.delete === "confirm" ? <p className="down small" role="alert">Type DELETE exactly to confirm.</p> : null}
+            {query.delete === "demo" ? <p className="down small" role="alert">The shared demo account can&apos;t be deleted.</p> : null}
+            <DeleteAccountForm />
+          </>
+        )}
+      </section>
+      <LegalLinks />
     </div>
   );
 }

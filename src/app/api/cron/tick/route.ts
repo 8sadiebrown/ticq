@@ -13,6 +13,7 @@ import { refreshFeeds, subscribedSourcesAnyone } from "@/lib/premium";
 import { refreshMacro } from "@/lib/fred";
 import { chartsEnabled, warmDaily } from "@/lib/twelvedata";
 import { summarizePendingFilings } from "@/lib/filing-gemini";
+import { sendIosPush, type ApnsTickResult } from "@/lib/apns";
 
 // Making the daily audio waits on ElevenLabs, so give the tick room.
 export const maxDuration = 60;
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
   const users = await all<UserRecord>("select * from users");
   const now = new Date();
   const delivered: string[] = [];
+  const briefUsers: string[] = [];
   for (const user of users) {
     try {
     if (isMorningBriefDue(now, user.timezone)) {
@@ -49,6 +51,7 @@ export async function GET(request: Request) {
           now.toISOString(),
         ]);
         delivered.push(id);
+        briefUsers.push(user.id);
       }
     }
     if (isWeeklyRecapDue(now, user.timezone)) {
@@ -172,5 +175,12 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error("filing summary tick failed", error);
   }
-  return Response.json({ ok: true, delivered, audio: audio.status, summaries, feeds, ai, relevance, macro, charts, filings });
+  // iPhone app: tell readers whose 7am Brief just arrived. Skipped entirely until APNs is configured.
+  let iosPush: ApnsTickResult | { enabled: boolean; skipped: string } = { enabled: false, skipped: "error" };
+  try {
+    iosPush = await sendIosPush(briefUsers, { title: "Ticq · Your 7am Brief", body: "Your Ticq 7am Brief is ready.", url: "/brief" });
+  } catch (error) {
+    console.error("ios push tick failed", error);
+  }
+  return Response.json({ ok: true, delivered, iosPush, audio: audio.status, summaries, feeds, ai, relevance, macro, charts, filings });
 }

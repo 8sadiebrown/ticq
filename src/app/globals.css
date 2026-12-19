@@ -594,3 +594,12 @@ table.mini td { text-align: right; }
   .about-public { padding: 48px 40px 64px; }
 }
 .side .foot a.foot-about { font-size: 13px; color: var(--faint); padding-left: 12px; }
+
+/* Public Privacy, Support and Terms pages, and the small legal link row */
+.legal-links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--faint); }
+.legal-links a { color: var(--muted); text-decoration: none; }
+.legal-links a:hover { text-decoration: underline; }
+.legal-list { padding-left: 20px; display: grid; gap: 6px; }
+.btn-danger { color: var(--down); }
+.btn.btn-danger { background: var(--down); color: #fff; border-color: transparent; }
+.btn.btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }

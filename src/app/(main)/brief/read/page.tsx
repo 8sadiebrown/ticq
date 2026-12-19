@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { Suspense } from "react";
 import Link from "next/link";
+import { ShareButton } from "@/components/share-button";
 import { ArrowLeft } from "lucide-react";
 import { PlayButton, SilentModeHint } from "@/components/client";
 import { firstSentences } from "@/lib/summaries/extract";
@@ -54,6 +55,7 @@ async function ReadBrief() {
       <header>
         <p className="kicker">Read along</p>
         <h1>Your 7am Brief</h1>
+        <ShareButton title="Your 7am Brief" text="Today's 7am Brief on Ticq" path="/brief/read" label="Share brief" />
         <p className="muted">{dateLabel}</p>
         <div className="row" style={{ marginTop: 14 }}>
           <PlayButton tracks={tracks} label="Listen" ghost />

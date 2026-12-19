@@ -7,6 +7,8 @@ export const ABOUT_AUTHOR = [
   `Ticq was designed and built by Sadie Brown, a student at Emory University. The idea came from her economics professor's "Ripped from the Headlines" assignments, which pair real news stories with micro and macro questions and show how what's in the news connects to the economy and to your own money. Ticq brings that same habit to investing. It runs on Next.js and TypeScript, pulls real data from Finnhub, Twelve Data, FRED and the SEC, and uses AI to write plain-English summaries that keep the real numbers.`,
 ];
 
+import { LegalLinks } from "./legal-links";
+
 export function AboutContent() {
   return (
     <div className="about grid" data-narrow style={{ maxWidth: 720 }}>
@@ -19,6 +21,7 @@ export function AboutContent() {
       {ABOUT_AUTHOR.map((text) => (
         <p key={text.slice(0, 24)} className="about-p">{text}</p>
       ))}
+          <LegalLinks />
     </div>
   );
 }

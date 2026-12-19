@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { signup } from "@/lib/actions";
 import { Mark } from "@/components/mark";
+import { LegalLinks } from "@/components/legal-links";
 
 export const metadata = { title: "Create account" };
 
@@ -24,9 +25,11 @@ async function SignupForm({ searchParams }: { searchParams: Promise<{ error?: st
         <label className="field">Name<input name="name" required /></label>
         <label className="field">Email<input name="email" type="email" required /></label>
         <label className="field">Password<input name="password" type="password" required minLength={4} /></label>
+        <p className="faint small" style={{ margin: 0 }}>By creating an account, you agree to the <Link href="/terms">Terms</Link> and acknowledge the <Link href="/privacy">Privacy Policy</Link>.</p>
         <button className="btn" type="submit">Continue to setup</button>
       </form>
       <p className="muted"><Link href="/login">Already have an account</Link></p>
+          <LegalLinks />
     </main>
   );
 }
