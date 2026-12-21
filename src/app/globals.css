@@ -384,7 +384,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 @media (max-width: 767px) {
   .ticker-card { flex: 0 0 104px; }
   .page { gap: 22px; }
-  .sub { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 14px; padding: 0 16px; }
+  .sub { flex-wrap: wrap; overflow-x: visible; margin: 0 0 14px; padding: 0; }
   .sub::-webkit-scrollbar { display: none; }
   .sub a { flex: none; min-height: 36px; padding: 0 14px; font-size: 14px; display: inline-flex; align-items: center; }
 }
@@ -584,7 +584,7 @@ table.mini td { text-align: right; }
 
 /* Tablet with the sidebar: section tabs stay on one row and scroll sideways instead of wrapping. */
 @media (min-width: 768px) and (max-width: 1099px) {
-  .sub { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .sub { flex-wrap: wrap; overflow-x: visible; }
   .sub a { flex: none; white-space: nowrap; }
 }
 

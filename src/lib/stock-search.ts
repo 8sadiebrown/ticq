@@ -61,8 +61,10 @@ export async function searchStocks(q: string, limit = 8): Promise<StockMatch[]> 
     if (words && name.split(" ").some((word) => word.startsWith(words))) return 40;
     return 10;
   };
-  return merged
-    .map((row, index) => ({ row, index, score: score(row) }))
+  // Drop rows that merely contain the letters somewhere (e.g. Neuberger funds for "UBER") when real matches exist.
+  const scored = merged.map((row, index) => ({ row, index, score: score(row) }));
+  const strong = scored.filter((item) => item.score >= 40);
+  return (strong.length ? strong : scored)
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .slice(0, limit)
     .map(({ row }) => row);
