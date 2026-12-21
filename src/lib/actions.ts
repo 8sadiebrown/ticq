@@ -120,6 +120,7 @@ export async function completeOnboarding(input: {
   practice: boolean;
   real: boolean;
   tickers: string[];
+  subscriptions?: string[];
 }) {
   const user = await currentUser();
   if (!user) redirect("/login");
@@ -151,6 +152,10 @@ export async function completeOnboarding(input: {
     await run("insert into watchlist (user_id, ticker) values (?, ?) on conflict(user_id, ticker) do nothing", [user.id, ticker.toUpperCase()]);
   }
   await ensureDefaultRules(user.id, user.alert_move);
+  if (input.subscriptions?.length) {
+    await setSubscriptions(user.id, input.subscriptions);
+    await refreshFeeds(input.subscriptions, { deadlineMs: 8_000 }).catch(() => undefined);
+  }
   await refresh();
   redirect("/brief");
 }
@@ -159,6 +164,11 @@ export async function completeOnboarding(input: {
 function clampNumber(value: FormDataEntryValue | null, min: number, max: number, fallback: number): number {
   const parsed = value === null || value === "" ? Number.NaN : Number(value);
   return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+}
+
+/** Checkbox chips send one value each; older comma-separated text fields still work. */
+function listField(formData: FormData, name: string): string[] {
+  return [...new Set(formData.getAll(name).flatMap((value) => String(value).split(",")).map((item) => item.trim()).filter(Boolean))].slice(0, 40);
 }
 
 export async function saveSettings(formData: FormData) {
@@ -184,8 +194,8 @@ export async function saveSettings(formData: FormData) {
       practice ? 1 : 0,
       real ? 1 : 0,
       String(formData.get("view") || "combined"),
-      JSON.stringify(String(formData.get("regions") || "").split(",").map((item) => item.trim()).filter(Boolean)),
-      JSON.stringify(String(formData.get("sectors") || "").split(",").map((item) => item.trim()).filter(Boolean)),
+      JSON.stringify(listField(formData, "regions")),
+      JSON.stringify(listField(formData, "sectors")),
       user.id,
     ],
   );

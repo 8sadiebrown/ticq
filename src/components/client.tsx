@@ -10,6 +10,7 @@ import { FACTOR_LABEL } from "@/lib/engine/impact";
 import type { FactorId } from "@/lib/engine/impact";
 import { compoundGrowth } from "@/lib/engine/market";
 import { REGIONS, SECTORS } from "@/lib/catalog";
+import { PAYWALLED_SOURCES as NEWS_SOURCES } from "@/lib/subscriptions";
 import { STARTER_WATCHLIST } from "@/lib/engine/routes";
 import { COMMON_ZONES } from "@/lib/engine/time";
 import { money, signedPct } from "@/lib/format";
@@ -526,25 +527,26 @@ export function OnboardingForm() {
   const [practice, setPractice] = useState(false);
   const [real, setReal] = useState(false);
   const [tickers, setTickers] = useState<string[]>([...STARTER_WATCHLIST]);
+  const [subs, setSubs] = useState<string[]>([]);
   const toggle = (list: string[], value: string, set: (next: string[]) => void) => {
     set(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
   };
   return (
     <form
       className="panel grid"
-      action={() => completeOnboarding({ timezone, experience, regions, sectors, practice, real, tickers })}
+      action={() => completeOnboarding({ timezone, experience, regions, sectors, practice, real, tickers, subscriptions: subs })}
       onSubmit={(event) => {
         // Pressing Return in the time zone box submits a form that has no submit button yet.
         // Treat it as "Continue" until the last step.
-        if (step < 3) {
+        if (step < 4) {
           event.preventDefault();
-          setStep((value) => Math.min(value + 1, 3));
+          setStep((value) => Math.min(value + 1, 4));
         }
       }}
     >
-      <p className="kicker">Step {step + 1} of 4</p>
-      <div className="progress-track" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step + 1} aria-label="Onboarding progress">
-        <span style={{ width: `${((step + 1) / 4) * 100}%` }} />
+      <p className="kicker">Step {step + 1} of 5</p>
+      <div className="progress-track" role="progressbar" aria-valuemin={1} aria-valuemax={5} aria-valuenow={step + 1} aria-label="Onboarding progress">
+        <span style={{ width: `${((step + 1) / 5) * 100}%` }} />
       </div>
       {step === 0 ? (
         <>
@@ -598,13 +600,27 @@ export function OnboardingForm() {
           </div>
         </>
       ) : null}
+      {step === 4 ? (
+        <>
+          <h2>Do you subscribe to any news outlets?</h2>
+          <p className="muted">If you already pay for the Wall Street Journal, Bloomberg, the Financial Times, Barron&apos;s or others, add them here. Their headlines join your Brief and company news with a &ldquo;You subscribe&rdquo; badge, and articles open on the publisher&apos;s site where you&apos;re signed in. Ticq never asks for your passwords.</p>
+          <div className="settings-chips" role="group" aria-label="News subscriptions">
+            {NEWS_SOURCES.map((source) => (
+              <button type="button" key={source.id} className={subs.includes(source.id) ? "btn" : "pill"} aria-pressed={subs.includes(source.id)} onClick={() => toggle(subs, source.id, setSubs)}>{source.name}</button>
+            ))}
+          </div>
+          <p className="faint small">You can change this any time in Settings.</p>
+        </>
+      ) : null}
       <div className="row">
         {step > 0 ? <button type="button" className="btn-ghost" onClick={() => setStep((value) => value - 1)}>Back</button> : null}
-        {step < 3
+        {step < 4
           // Separate keys: React must not reuse one <button> and flip its type from "button" to "submit"
           // in the middle of a tap, or that same tap submits the form and skips the last step.
           ? <button key="next" type="button" className="btn" onClick={() => setStep((value) => value + 1)}>Continue</button>
-          : <button key="finish" className="btn" type="submit">Open Ticq</button>}
+          : subs.length
+            ? <button key="finish" className="btn" type="submit">Save and open my Brief</button>
+            : <button key="finish" className="btn" type="submit">Skip for now and open my Brief</button>}
       </div>
     </form>
   );

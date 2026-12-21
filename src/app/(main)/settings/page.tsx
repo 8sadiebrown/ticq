@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { logout, saveSettings, saveSubscriptions } from "@/lib/actions";
 import { PAYWALLED_SOURCES, SUBSCRIPTION_NOTE } from "@/lib/subscriptions";
-import { SaveForm, ThemeSelect } from "@/components/controls";
+import { SettingsForm } from "@/components/settings-form";
+import { REGIONS, SECTORS } from "@/lib/catalog";
 import { GLOSSARY } from "@/lib/engine/glossary";
-import { brokerageOptions } from "@/lib/engine/providers";
 import Link from "next/link";
 import { pageWorld } from "@/lib/page-world";
 import { COMMON_ZONES, resolveTimeZone } from "@/lib/engine/time";
@@ -19,42 +19,13 @@ export default function Page({ searchParams }: { searchParams: Promise<{ saved?:
 async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; delete?: string }> }) {
   const query = await searchParams;
   const world = await pageWorld();
-  const brokers = brokerageOptions(process.env);
   return (
     <div data-narrow className="grid" style={{ maxWidth: 760 }}>
       <p className="kicker">Settings</p>
       <h1>Your Ticq</h1>
-      <SaveForm action={saveSettings} label="Save">
-        <label className="field">Time zone<input name="timezone" list="tz-list" defaultValue={resolveTimeZone(world.user.timezone)} /></label>
-        <datalist id="tz-list">{COMMON_ZONES.map((zone) => <option key={zone} value={zone} />)}</datalist>
-        <label className="field">Experience, for suggestions only
-          <select name="experience" defaultValue={world.user.experience}>
-            <option value="new">New to this</option>
-            <option value="learning">Learning</option>
-            <option value="professional">I work in markets</option>
-          </select>
-        </label>
-        <ThemeSelect initial={world.user.theme} />
-        <label className="field">Regions, comma separated<input name="regions" defaultValue={JSON.parse(world.user.regions).join(", ")} /></label>
-        <label className="field">Sectors, comma separated<input name="sectors" defaultValue={JSON.parse(world.user.sectors).join(", ")} /></label>
-        <label className="row"><input type="checkbox" name="practice" defaultChecked={Boolean(world.user.use_practice)} /> Keep a practice portfolio</label>
-        <label className="row"><input type="checkbox" name="real" defaultChecked={Boolean(world.user.use_real)} /> Keep real holdings</label>
-        <label className="field">Default view when both are on
-          <select name="view" defaultValue={world.user.portfolio_view}>
-            <option value="combined">Combined</option>
-            <option value="practice">Practice</option>
-            <option value="real">Real</option>
-          </select>
-        </label>
-        <input type="hidden" name="alert_move" value={Math.round(world.user.alert_move * 10000) / 100} />
-        <input type="hidden" name="quiet_start" value={world.user.quiet_start} />
-        <input type="hidden" name="quiet_end" value={world.user.quiet_end} />
-        {world.user.notify_push ? <input type="hidden" name="notify_push" value="on" /> : null}
-        {world.user.notify_email ? <input type="hidden" name="notify_email" value="on" /> : null}
-        {world.user.notify_in_app ? <input type="hidden" name="notify_in_app" value="on" /> : null}
-      </SaveForm>
+      <nav className="settings-jump" aria-label="Settings sections"><a className="pill" href="#s-notify">Notifications</a><a className="pill" href="#subscriptions">News subscriptions</a><a className="pill" href="#s-feed">Feed & interests</a><a className="pill" href="#s-portfolio">Portfolio</a><a className="pill" href="#delete-account">Account</a></nav>
       <section className="panel" id="subscriptions" aria-labelledby="subs-title">
-        <h2 id="subs-title">My subscriptions</h2>
+        <h2 id="subs-title">News subscriptions</h2>
         <p className="muted small" style={{ marginTop: 0 }}>Turn on the publications you pay for. Their headlines join your brief and company news with a &ldquo;You subscribe&rdquo; badge, and &ldquo;Read full article&rdquo; opens the publisher&apos;s page.</p>
         <form action={saveSubscriptions} className="grid">
           <div className="toggle-list">
@@ -72,12 +43,28 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; 
           </div>
         </form>
       </section>
-      <section className="panel">
-        <h2>Brokerage sync</h2>
-        {brokers.map((broker) => (
-          <p key={broker.id}>{broker.label}: {broker.configured ? "key detected" : "no key, the rest of Ticq still works"}</p>
-        ))}
-      </section>
+      <SettingsForm
+        action={saveSettings}
+        timezone={resolveTimeZone(world.user.timezone)}
+        zones={[...COMMON_ZONES]}
+        experience={world.user.experience}
+        theme={world.user.theme}
+        regions={JSON.parse(world.user.regions)}
+        sectors={JSON.parse(world.user.sectors)}
+        allRegions={[...REGIONS]}
+        allSectors={[...SECTORS]}
+        practice={Boolean(world.user.use_practice)}
+        real={Boolean(world.user.use_real)}
+        view={world.user.portfolio_view}
+        alertMove={Math.round(world.user.alert_move * 10000) / 100}
+        quietStart={world.user.quiet_start}
+        quietEnd={world.user.quiet_end}
+        notifyInApp={Boolean(world.user.notify_in_app)}
+        notifyPush={Boolean(world.user.notify_push)}
+        notifyEmail={Boolean(world.user.notify_email)}
+        pushReady={Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY)}
+        emailReady={Boolean(process.env.RESEND_API_KEY)}
+      />
       <section className="panel">
         <h2>Glossary</h2>
         <ul>
