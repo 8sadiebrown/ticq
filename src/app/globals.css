@@ -616,3 +616,29 @@ table.mini td { text-align: right; }
 .btn-danger { color: var(--down); }
 .btn.btn-danger { background: var(--down); color: #fff; border-color: transparent; }
 .btn.btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Two-column form rows: line columns up at the top, so a note under one field ("I don't know the date",
+   "Enter total amount paid instead") never stretches or pushes down the input beside it. */
+.form-grid { align-items: start; }
+.form-grid > * { min-width: 0; align-content: start; }
+.form-grid .field input, .form-grid .field select { height: 44px; min-height: 44px; max-width: 100%; box-sizing: border-box; }
+/* iOS gives date inputs a wide natural width and its own inner layout; keep them inside their column. */
+.field input[type="date"] {
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%;
+  height: 44px; min-height: 44px; overflow: hidden;
+}
+.field input[type="date"]::-webkit-date-and-time-value { text-align: left; min-height: 1.2em; margin: 0; }
+.field input[type="date"]::-webkit-datetime-edit { padding: 0; min-width: 0; }
+.field input[type="date"]::-webkit-calendar-picker-indicator { margin: 0; }
+/* Narrow phones: Date (with its checkbox) and Shares each get the full width, so the iOS date field has room. */
+@media (max-width: 479px) {
+  .form-grid .date-field, .form-grid .shares-field { grid-column: 1 / -1; }
+}
+
+/* While the mini audio player is open, leave room below the page so the last buttons scroll clear of it. */
+html.has-mini-player .main { padding-bottom: calc(48px + var(--mini-player-h, 150px) + env(safe-area-inset-bottom)); }
+@media (max-width: 767px) {
+  html.has-mini-player { scroll-padding-bottom: calc(var(--nav) + var(--mini-player-h, 150px) + 24px + env(safe-area-inset-bottom)); }
+  html.has-mini-player .main { padding-bottom: calc(var(--nav) + var(--mini-player-h, 150px) + 32px + env(safe-area-inset-bottom)); }
+  html.has-mini-player .shell-onboarding .main { padding-bottom: calc(var(--mini-player-h, 150px) + 32px + env(safe-area-inset-bottom)); }
+}

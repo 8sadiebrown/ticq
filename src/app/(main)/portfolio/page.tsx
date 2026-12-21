@@ -228,11 +228,11 @@ async function Body({ searchParams }: { searchParams: Promise<Query> }) {
                               <label><input type="radio" name="side" value="sell" defaultChecked={lot.side === "sell"} /> Sell</label>
                             </div>
                             <div className="form-grid">
-                              <div className="field">
+                              <div className="field date-field">
                                 <label>Date<input name="at" type="date" defaultValue={lot.at} max={today} /></label>
                                 <label className="check-inline"><input type="checkbox" name="unknownDate" defaultChecked={!lot.at} /> I don&apos;t know the date</label>
                               </div>
-                              <label className="field">Shares<input name="shares" type="number" inputMode="decimal" min="0" step="any" defaultValue={lot.shares} required /></label>
+                              <label className="field shares-field">Shares<input name="shares" type="number" inputMode="decimal" min="0" step="any" defaultValue={lot.shares} required /></label>
                               <label className="field">Price<input name="price" type="number" inputMode="decimal" min="0" step="any" defaultValue={lot.price} required /></label>
                               <label className="field">Fees<input name="fees" type="number" inputMode="decimal" min="0" step="any" defaultValue={lot.fees || ""} /></label>
                               <label className="field span-2">Note<input name="note" maxLength={140} defaultValue={lot.note} /></label>

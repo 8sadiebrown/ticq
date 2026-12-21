@@ -270,13 +270,35 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setRate: (rate) => setState((current) => ({ ...current, rate })),
   };
   const track = state.tracks[state.index];
+  const miniPlayerRef = useRef<HTMLDivElement>(null);
+  const miniPlayerVisible = Boolean(track);
+  // Marks the page while the mini player is open and records its height, so pages can leave room below it.
+  useEffect(() => {
+    const root = document.documentElement;
+    const el = miniPlayerRef.current;
+    if (!miniPlayerVisible || !el) {
+      root.classList.remove("has-mini-player");
+      root.style.removeProperty("--mini-player-h");
+      return;
+    }
+    root.classList.add("has-mini-player");
+    const update = () => root.style.setProperty("--mini-player-h", `${Math.ceil(el.getBoundingClientRect().height) + 12}px`);
+    update();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      root.classList.remove("has-mini-player");
+      root.style.removeProperty("--mini-player-h");
+    };
+  }, [miniPlayerVisible]);
   const cut = track ? Math.floor(track.text.length * state.progress) : 0;
   return (
     <PlayerContext.Provider value={api}>
       {children}
       <audio ref={audioRef} playsInline preload="none" aria-hidden="true" style={{ display: "none" }} {...audioEvents} />
       {track ? (
-        <div className="player" role="region" aria-label="Audio player">
+        <div ref={miniPlayerRef} className="player" role="region" aria-label="Audio player">
           <button type="button" className="player-main" style={{ background: "transparent", color: "inherit", border: 0, textAlign: "left" }} onClick={() => setState((current) => ({ ...current, expanded: true }))}>
             <span>
               <strong>{track.title}</strong>

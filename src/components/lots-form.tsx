@@ -154,12 +154,12 @@ export function AddLotForm({
             </ul>
           ) : null}
         </div>
-        <div className="field">
+        <div className="field date-field">
           <label htmlFor={dateId}>Date</label>
           <input id={dateId} name="at" type="date" defaultValue={today} max={today} disabled={unknownDate} />
           <label className="check-inline"><input type="checkbox" name="unknownDate" checked={unknownDate} onChange={(event) => setUnknownDate(event.target.checked)} /> I don&apos;t know the date</label>
         </div>
-        <label className="field">Shares<input name="shares" type="number" inputMode="decimal" min="0" step="any" placeholder="5" required /></label>
+        <label className="field shares-field">Shares<input name="shares" type="number" inputMode="decimal" min="0" step="any" placeholder="5" required /></label>
         <div className="field">
           <label htmlFor={priceId}>{costMode === "total" ? "Total amount paid" : "Price per share"}</label>
           {costMode === "total" ? (
