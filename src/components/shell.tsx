@@ -5,6 +5,7 @@ import { logout } from "@/lib/actions";
 import { Mark } from "./mark";
 import { PRIMARY_NAV } from "@/lib/engine/routes";
 import { HeaderSearch } from "./client";
+import { SubNav } from "./sub-nav";
 
 const ICONS = {
   "/brief": Newspaper,
@@ -112,13 +113,7 @@ export function Shell({
             </details>
           </div>
         </header>
-        {sub.length ? (
-          <nav className="sub" aria-label="Section">
-            {sub.map((item) => (
-              <Link key={item.href} href={item.href} aria-current={path === item.href ? "page" : undefined}>{item.label}</Link>
-            ))}
-          </nav>
-        ) : null}
+        {sub.length ? <SubNav items={sub} serverPath={path} /> : null}
         <div id="content">{children}</div>
         <p className="disclaimer" style={{ margin: "28px auto 0", maxWidth: "var(--content)" }}>
           {live ? "Quotes and headlines via Finnhub and the publishers named on each story; charts via Twelve Data; economy readings from FRED. Quotes can be delayed." : "Live data is unavailable right now, so some sections may be empty."}{" "}
