@@ -68,6 +68,13 @@
   --color-down: var(--down);
 }
 
+/* Landing, sign in and sign up: padded on phones too, clear of the iOS status bar / Dynamic Island and home indicator. */
+.hero {
+  min-height: 100vh; min-height: 100dvh; display: grid; align-content: start; gap: 6px;
+  padding: calc(24px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+.hero .logo-lockup { display: flex; align-items: center; gap: 10px; }
+
 * { box-sizing: border-box; }
 html, body { min-height: 100%; max-width: 100%; }
 body {
@@ -91,7 +98,7 @@ button { cursor: pointer; }
 
 .shell { min-height: 100vh; min-width: 0; max-width: 100%; display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); }
 .side {
-  position: sticky; top: 0; height: 100vh; padding: 20px 14px;
+  position: sticky; top: 0; height: 100vh; padding: calc(20px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
   border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 16px;
   background: var(--elev);
 }
@@ -104,7 +111,7 @@ button { cursor: pointer; }
 .nav a[aria-current="page"], .sub a[aria-current="page"] { background: var(--accent-soft); color: var(--ink); font-weight: 640; }
 .nav svg, .mobile-nav svg { width: 20px; height: 20px; flex: none; }
 .side .foot { margin-top: auto; }
-.main { min-width: 0; max-width: 100%; overflow-x: clip; padding: 20px 28px 48px; }
+.main { min-width: 0; max-width: 100%; overflow-x: clip; padding: calc(20px + env(safe-area-inset-top)) calc(28px + env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) calc(28px + env(safe-area-inset-left)); }
 #content { max-width: var(--content); min-width: 0; margin: 0 auto; }
 .top {
   max-width: var(--content); margin: 0 auto 16px; display: flex; justify-content: space-between; gap: 12px; align-items: center;
@@ -212,7 +219,7 @@ th { color: var(--faint); font-size: 12px; font-weight: 650; letter-spacing: 0.0
 .player-main { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .player .row button, .player-full .row button { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 999px; min-height: 44px; min-width: 44px; }
 .player-full {
-  position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; padding: 24px 20px 32px; gap: 16px;
+  position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; padding: calc(24px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); gap: 16px;
 }
 .player-full .transcript { font-size: 20px; line-height: 1.45; }
 .player-full mark { background: var(--accent-soft); color: inherit; }
@@ -230,11 +237,18 @@ th { color: var(--faint); font-size: 12px; font-weight: 650; letter-spacing: 0.0
   /* Anchor jumps, focus and scrollIntoView stop short of the fixed bottom nav instead of landing behind it. */
   html { scroll-padding-bottom: calc(var(--nav) + 24px + env(safe-area-inset-bottom)); }
   details, .filing-card, .panel { scroll-margin-bottom: calc(var(--nav) + 24px + env(safe-area-inset-bottom)); }
-  .main { padding: 16px 16px calc(var(--nav) + 88px + env(safe-area-inset-bottom)); }
+  .main { padding: calc(12px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(var(--nav) + 88px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+  /* A fixed strip behind the status bar / Dynamic Island, so content scrolling up never shows under the clock. Only visible where the inset exists (the iPhone app). */
+  .shell::before {
+    content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); z-index: 44;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    pointer-events: none;
+  }
   .mobile-nav {
     display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; z-index: 45;
     left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--elev) 92%, transparent);
-    border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line); padding: 6px calc(4px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left));
     backdrop-filter: blur(16px);
   }
   .mobile-nav a { min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--muted); }
@@ -546,7 +560,7 @@ table.mini td { text-align: right; }
 @media (min-width: 768px) {
   :root { --content: 1080px; --side: 232px; }
   .shell { grid-template-columns: var(--side) minmax(0, 1fr); }
-  .main { padding: 24px 40px 56px; }
+  .main { padding: calc(24px + env(safe-area-inset-top)) calc(40px + env(safe-area-inset-right)) calc(56px + env(safe-area-inset-bottom)) calc(40px + env(safe-area-inset-left)); }
   /* The page column, the top bar and the section tabs share one left edge and one width. */
   .page { max-width: var(--content); width: 100%; gap: 28px; }
   /* Reading pages keep a comfortable line length, centred in the column. */
@@ -554,11 +568,10 @@ table.mini td { text-align: right; }
 
   /* Sign in / sign up: a centred card instead of a form stuck in the top-left corner. */
   .hero {
-    min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 6px; padding: 48px 24px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: calc(48px + env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   }
   .hero > * { width: min(420px, 100%); }
-  .hero .logo-lockup { display: flex; align-items: center; gap: 10px; }
   .hero h1 { margin: 10px 0 0; }
   .hero form.panel { max-width: none !important; margin-top: 14px; padding: 24px; }
 }
@@ -588,10 +601,10 @@ table.mini td { text-align: right; }
 
 /* About page */
 .about-p { font-size: 17px; line-height: 1.6; margin: 0; }
-.about-public { padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); }
+.about-public { padding: calc(20px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
 .about-public-inner { max-width: 720px; margin: 0 auto; display: grid; gap: 20px; }
 @media (min-width: 768px) {
-  .about-public { padding: 48px 40px 64px; }
+  .about-public { padding: calc(48px + env(safe-area-inset-top)) max(40px, env(safe-area-inset-right)) calc(64px + env(safe-area-inset-bottom)) max(40px, env(safe-area-inset-left)); }
 }
 .side .foot a.foot-about { font-size: 13px; color: var(--faint); padding-left: 12px; }
 
