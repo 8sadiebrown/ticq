@@ -4,8 +4,8 @@ import { Bell, BookOpen, Briefcase, Eye, LineChart, Newspaper, Settings } from "
 import { logout } from "@/lib/actions";
 import { Mark } from "./mark";
 import { PRIMARY_NAV } from "@/lib/engine/routes";
-import { HeaderSearch } from "./client";
-import { SubNav } from "./sub-nav";
+import { HeaderSearch } from "./header-search";
+import { PrimaryNavLinks, SubNav } from "./sub-nav";
 
 const ICONS = {
   "/brief": Newspaper,
@@ -15,30 +15,7 @@ const ICONS = {
   "/learn": BookOpen,
 } as const;
 
-const GROUPS: Record<string, { href: string; label: string }[]> = {
-  "/markets": [
-    { href: "/markets", label: "Snapshot" },
-    { href: "/research", label: "Research" },
-    { href: "/markets/calendar", label: "Calendar" },
-    { href: "/charts", label: "Charts" },
-    { href: "/screener", label: "Screener" },
-  ],
-  "/portfolio": [
-    { href: "/portfolio", label: "Holdings" },
-    { href: "/portfolio/impact", label: "Impact" },
-    { href: "/portfolio/insights", label: "Insights" },
-    { href: "/portfolio/earnings", label: "Earnings" },
-    { href: "/portfolio/dividends", label: "Dividends" },
-    { href: "/portfolio/recap", label: "Recap" },
-    { href: "/portfolio/record", label: "Record" },
-  ],
-  "/learn": [
-    { href: "/learn", label: "Lessons" },
-    { href: "/quiz", label: "Daily quiz" },
-    { href: "/interview", label: "Interview prep" },
-    { href: "/calculator", label: "Calculator" },
-  ],
-};
+const NAV_ICONS = Object.fromEntries(Object.entries(ICONS).map(([href, Icon]) => [href, <Icon key={href} aria-hidden="true" />]));
 
 export function Shell({
   path,
@@ -53,15 +30,7 @@ export function Shell({
   live?: boolean;
   children: ReactNode;
 }) {
-  const group = path.startsWith("/markets") || path.startsWith("/research") || path.startsWith("/charts") || path.startsWith("/screener")
-    ? "/markets"
-    : path.startsWith("/portfolio")
-      ? "/portfolio"
-      : path.startsWith("/learn") || path.startsWith("/quiz") || path.startsWith("/interview") || path.startsWith("/calculator")
-        ? "/learn"
-        : "";
-  const sub = GROUPS[group] ?? [];
-  return (
+    return (
     <div className={path.startsWith("/onboarding") ? "shell shell-onboarding" : "shell"}>
       <a className="skip" href="#content">Skip to content</a>
       <aside className="side">
@@ -70,15 +39,7 @@ export function Shell({
           Ticq
         </Link>
         <nav className="nav" aria-label="Primary">
-          {PRIMARY_NAV.map((item) => {
-            const Icon = ICONS[item.href as keyof typeof ICONS];
-            return (
-              <Link key={item.href} href={item.href} aria-current={path.startsWith(item.href) ? "page" : undefined}>
-                <Icon aria-hidden="true" />
-                {item.label}
-              </Link>
-            );
-          })}
+          <PrimaryNavLinks items={PRIMARY_NAV} serverPath={path} icons={NAV_ICONS} />
         </nav>
         <div className="foot">
           <Link href="/alerts"><Bell aria-hidden="true" /> Alerts{unread ? ` (${unread})` : ""}</Link>
@@ -113,7 +74,7 @@ export function Shell({
             </details>
           </div>
         </header>
-        {sub.length ? <SubNav items={sub} serverPath={path} /> : null}
+        <SubNav serverPath={path} />
         <div id="content">{children}</div>
         <p className="disclaimer" style={{ margin: "28px auto 0", maxWidth: "var(--content)" }}>
           {live ? "Quotes and headlines via Finnhub and the publishers named on each story; charts via Twelve Data; economy readings from FRED. Quotes can be delayed." : "Live data is unavailable right now, so some sections may be empty."}{" "}
@@ -121,15 +82,7 @@ export function Shell({
         </p>
       </div>
       <nav className="mobile-nav" aria-label="Primary">
-        {PRIMARY_NAV.map((item) => {
-          const Icon = ICONS[item.href as keyof typeof ICONS];
-          return (
-            <Link key={item.href} href={item.href} aria-current={path.startsWith(item.href) ? "page" : undefined}>
-              <Icon aria-hidden="true" />
-              {item.label}
-            </Link>
-          );
-        })}
+        <PrimaryNavLinks items={PRIMARY_NAV} serverPath={path} icons={NAV_ICONS} />
       </nav>
     </div>
   );

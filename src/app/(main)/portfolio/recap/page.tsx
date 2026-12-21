@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { cleanCopy } from "@/lib/copy";
 import { pageWorld } from "@/lib/page-world";
+import { currentUser } from "@/lib/auth";
+import { liveWeeklyRecap } from "@/lib/weekly-recap";
 
 export const metadata = { title: "Weekly recap" };
 
@@ -10,7 +12,11 @@ export default function Page() {
 
 async function Body() {
   const world = await pageWorld();
-  const recap = world.recap as { takeaway: string; meansForYou: string; sections: { label: string; text: string }[]; detail: string } | null;
+  const user = await currentUser();
+  const stored = world.recap as { takeaway: string; meansForYou: string; sections: { label: string; text: string }[]; detail: string } | null;
+  // Always compute from the current holdings and prices, so a Sunday snapshot from before holdings were added never sticks.
+  const live = user ? await liveWeeklyRecap(user, new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: user.timezone || "America/New_York" })).catch(() => null) : null;
+  const recap = live ?? stored;
   if (!recap) return <div className="grid page"><h1>Weekly recap</h1><p className="muted">Your first recap arrives Sunday evening.</p></div>;
   const means = cleanCopy(recap.meansForYou);
   return (

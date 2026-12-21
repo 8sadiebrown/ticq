@@ -1,8 +1,7 @@
-import { loadCalendar } from "@/lib/board";
 import { all, get, run } from "@/lib/db";
 import { evaluateAlerts } from "@/lib/engine/alerts";
 import { isMorningBriefDue, isWeeklyRecapDue, localDateKeyInZone } from "@/lib/engine/time";
-import { buildWeeklyRecap } from "@/lib/engine/portfolio";
+import { liveWeeklyRecap } from "@/lib/weekly-recap";
 import { bootstrap } from "@/lib/seed";
 import { loadSharedStories, loadWorld } from "@/lib/world";
 import { classifyBriefStories } from "@/lib/relevance-gemini";
@@ -55,13 +54,7 @@ export async function GET(request: Request) {
       }
     }
     if (isWeeklyRecapDue(now, user.timezone)) {
-      const world = await loadWorld(user);
-      const recap = buildWeeklyRecap({
-        weekLabel: localDateKeyInZone(now, user.timezone),
-        practice: user.use_practice ? { kind: "practice", returnPct: world.practiceReturn ?? 0, movers: world.holdings.filter((h) => h.books.includes("practice")).map((h) => ({ ticker: h.ticker, changePct: h.changePct })) } : null,
-        real: user.use_real ? { kind: "real", returnPct: world.risk.ok && world.history.length > 5 ? world.history[world.history.length - 1] / world.history[world.history.length - 6] - 1 : 0, movers: world.holdings.filter((h) => h.books.includes("real")).map((h) => ({ ticker: h.ticker, changePct: h.changePct })) } : null,
-        events: (await loadCalendar().catch(() => ({ events: [] as { title: string; date: string; importance: string }[] }))).events.filter((event) => event.date >= now.toISOString().slice(0, 10) && event.importance === "high").slice(0, 4).map((event) => ({ title: event.title, when: event.date.slice(0, 10) })),
-      });
+      const recap = await liveWeeklyRecap(user, localDateKeyInZone(now, user.timezone));
       await run(
         "insert into documents (kind, id, payload) values ('recap', ?, ?) on conflict(kind, id) do update set payload = excluded.payload",
         [`${user.id}:latest`, JSON.stringify(recap)],

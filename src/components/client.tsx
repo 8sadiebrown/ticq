@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Pause, Play, Search, SkipBack, SkipForward, X } from "lucide-react";
+import { Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { createContext, useContext, useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { completeLesson, completeOnboarding, setView } from "@/lib/actions";
 import { splitGlossary } from "@/lib/engine/glossary";
+import { FACTOR_LABEL } from "@/lib/engine/impact";
+import type { FactorId } from "@/lib/engine/impact";
 import { compoundGrowth } from "@/lib/engine/market";
 import { REGIONS, SECTORS } from "@/lib/catalog";
 import { STARTER_WATCHLIST } from "@/lib/engine/routes";
@@ -352,16 +354,104 @@ export function PlayButton({ tracks, label, compact = false, ghost = false }: { 
   );
 }
 
-export function HeaderSearch() {
-  const [open, setOpen] = useState(false);
+type MapChain = { ticker: string; direction: string; primaryFactor: string | null; estimatedDollar: number; takeaway: string };
+
+const dirColor = (direction: string) => (direction === "negative" ? "var(--down)" : direction === "positive" ? "var(--up)" : "var(--gold)");
+const factorName = (factor: string | null) => (factor && factor in FACTOR_LABEL ? FACTOR_LABEL[factor as FactorId] : "company-specific news");
+
+function wrapLabel(text: string, max: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    if (line && (line + " " + word).length > max) {
+      lines.push(line);
+      line = word;
+    } else line = line ? line + " " + word : word;
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, 2);
+}
+
+/** Left-to-right map: story, the channels it travels through, then each holding. Height adapts to the number of nodes. */
+function ImpactDiagram({ headline, chains }: { headline: string; chains: MapChain[] }) {
+  const factors = [...new Set(chains.map((chain) => chain.primaryFactor ?? ""))];
+  const rowH = 62;
+  const pad = 16;
+  const rows = Math.max(chains.length, factors.length, 1);
+  const height = pad * 2 + rows * rowH;
+  const width = 760;
+  const storyX = 12, storyW = 190, storyH = 76;
+  const factorX = 285, factorW = 180, factorH = 50;
+  const holdX = 545, holdW = 203, holdH = 44;
+  const centerY = height / 2;
+  const slotY = (index: number, count: number, h: number) => pad + ((rows - count) * rowH) / 2 + index * rowH + (rowH - h) / 2;
+  const factorTop = (factor: string) => slotY(factors.indexOf(factor), factors.length, factorH);
+  const storyLines = wrapLabel(headline, 22).slice(0, 2);
+  const curve = (x1: number, y1: number, x2: number, y2: number) => `M${x1} ${y1} C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
   return (
-    <div className="header-search">
-      <button type="button" className="icon-link search-toggle" aria-label="Search" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        <Search size={18} />
-      </button>
-      <form action="/search" className={open ? "search-form open" : "search-form"}>
-        <input name="q" placeholder="Search headlines" aria-label="Search headlines" />
-      </form>
+    <svg className="map map-wide" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Impact map for ${headline}`}>
+      {factors.map((factor) => (
+        <path key={`sf-${factor}`} d={curve(storyX + storyW, centerY, factorX, factorTop(factor) + factorH / 2)} fill="none" stroke="var(--gold)" strokeWidth="2" />
+      ))}
+      {chains.map((chain, index) => {
+        const y = slotY(index, chains.length, holdH) + holdH / 2;
+        const from = factorTop(chain.primaryFactor ?? "") + factorH / 2;
+        return <path key={`fh-${chain.ticker}`} d={curve(factorX + factorW, from, holdX, y)} fill="none" stroke={dirColor(chain.direction)} strokeWidth="2" />;
+      })}
+      <rect x={storyX} y={centerY - storyH / 2} width={storyW} height={storyH} rx="12" fill="var(--tick)" />
+      <text x={storyX + 14} y={centerY - storyH / 2 + 22} className="map-story-kicker">STORY</text>
+      {storyLines.map((line, i) => (
+        <text key={i} x={storyX + 14} y={centerY - storyH / 2 + 42 + i * 17} className="map-story-text">{line}</text>
+      ))}
+      {factors.map((factor) => {
+        const top = factorTop(factor);
+        const lines = wrapLabel(factorName(factor || null), 20);
+        return (
+          <g key={`f-${factor}`}>
+            <rect x={factorX} y={top} width={factorW} height={factorH} rx="12" fill="var(--elev)" stroke="var(--gold)" strokeWidth="1.5" />
+            {lines.map((line, i) => (
+              <text key={i} x={factorX + factorW / 2} y={top + factorH / 2 + (i - (lines.length - 1) / 2) * 16 + 5} textAnchor="middle">{line}</text>
+            ))}
+          </g>
+        );
+      })}
+      {chains.map((chain, index) => {
+        const top = slotY(index, chains.length, holdH);
+        const color = dirColor(chain.direction);
+        return (
+          <g key={`h-${chain.ticker}`}>
+            <rect x={holdX} y={top} width={holdW} height={holdH} rx="12" fill="var(--elev)" stroke={color} strokeWidth="1.5" />
+            <text x={holdX + 14} y={top + holdH / 2 + 5}><tspan fontWeight="700">{chain.ticker}</tspan> {money(chain.estimatedDollar)}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** Narrow screens: the same flow stacked top to bottom, with a connector line between each step. */
+function ImpactStack({ headline, chains }: { headline: string; chains: MapChain[] }) {
+  const factors = [...new Set(chains.map((chain) => chain.primaryFactor ?? ""))];
+  return (
+    <div className="map-stack" role="img" aria-label={`Impact map for ${headline}`}>
+      <div className="map-node map-story"><span className="map-story-kicker">Story</span><span>{headline}</span></div>
+      <div className="map-stem" aria-hidden="true" />
+      {factors.map((factor) => {
+        const own = chains.filter((chain) => (chain.primaryFactor ?? "") === factor);
+        return (
+          <div key={factor || "direct"} className="map-branch">
+            <div className="map-node map-factor">{factorName(factor || null)}</div>
+            <div className="map-stem" aria-hidden="true" />
+            <div className="map-holdings">
+              {own.map((chain) => (
+                <div key={chain.ticker} className="map-node map-holding" style={{ borderColor: dirColor(chain.direction) }}>
+                  <strong>{chain.ticker}</strong> {money(chain.estimatedDollar)}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -369,14 +459,11 @@ export function HeaderSearch() {
 export function ImpactMap({
   stories,
 }: {
-  stories: { id: string; headline: string; chains: { ticker: string; direction: string; primaryFactor: string | null; estimatedDollar: number; takeaway: string }[] }[];
+  stories: { id: string; headline: string; chains: MapChain[] }[];
 }) {
   const [id, setId] = useState(stories[0]?.id ?? "");
   const story = stories.find((item) => item.id === id) ?? stories[0];
   if (!story) return <p className="muted">No holdings in this view, so the map is empty.</p>;
-  const factors = [...new Set(story.chains.map((chain) => chain.primaryFactor).filter(Boolean))] as string[];
-  const width = 760;
-  const height = 360;
   return (
     <div>
       <div className="row" style={{ marginBottom: 10 }}>
@@ -386,28 +473,8 @@ export function ImpactMap({
           </button>
         ))}
       </div>
-      <svg className="map" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Impact map for ${story.headline}`}>
-        <rect x="16" y="140" width="180" height="64" rx="12" fill="var(--tick)" />
-        <text x="28" y="176" fill="#152006">Story</text>
-        {factors.map((factor, index) => (
-          <g key={factor}>
-            <rect x="280" y={40 + index * 70} width="140" height="48" rx="12" fill="var(--elev)" stroke="var(--line)" />
-            <text x="294" y={68 + index * 70}>{factor}</text>
-            <line x1="196" y1="172" x2="280" y2={64 + index * 70} stroke="var(--gold)" />
-          </g>
-        ))}
-        {story.chains.map((chain, index) => {
-          const y = 30 + index * 52;
-          const color = chain.direction === "negative" ? "var(--down)" : chain.direction === "positive" ? "var(--up)" : "var(--gold)";
-          return (
-            <g key={chain.ticker}>
-              <rect x="520" y={y} width="210" height="42" rx="12" fill="var(--elev)" stroke={color} />
-              <text x="534" y={y + 26}>{chain.ticker} {money(chain.estimatedDollar)}</text>
-              <line x1="420" y1={factors.length ? 64 : 172} x2="520" y2={y + 21} stroke={color} />
-            </g>
-          );
-        })}
-      </svg>
+      <ImpactDiagram headline={story.headline} chains={story.chains} />
+      <ImpactStack headline={story.headline} chains={story.chains} />
       <ul>
         {story.chains.map((chain) => (
           <li key={chain.ticker}>

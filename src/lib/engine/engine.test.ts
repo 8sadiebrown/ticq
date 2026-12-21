@@ -14,7 +14,9 @@ import {
   allocation,
   applyTrade,
   buildInsights,
+  bookWeek,
   buildWeeklyRecap,
+  weekMove,
   cashInScope,
   diversificationScore,
   maxDrawdown,
@@ -691,5 +693,54 @@ describe("transaction lots", () => {
     expect(totals.oversold).toBeNull();
     expect(totals.shares).toBe(3);
     expect(totals.avgCost).toBeCloseTo(75);
+  });
+});
+
+describe("weekly recap from real prices", () => {
+  const bars = (closes: number[]) => closes.map((close) => ({ close }));
+
+  it("measures a holding over the last 5 trading days", () => {
+    const move = weekMove(bars([50, 100, 102, 104, 103, 105, 110]));
+    expect(move.basis).toBe("week");
+    expect(move.returnPct).toBeCloseTo(110 / 100 - 1, 10);
+  });
+
+  it("falls back to the latest day's quote change when history is short", () => {
+    const move = weekMove(bars([100, 101]), { price: 98, prev_close: 100 });
+    expect(move.basis).toBe("day");
+    expect(move.returnPct).toBeCloseTo(-0.02, 10);
+    expect(weekMove(undefined, null).returnPct).toBeNull();
+  });
+
+  it("weights a book's weekly move by position value and lists movers", () => {
+    const book = bookWeek(
+      "real",
+      [{ ticker: "AMZN", shares: 2 }, { ticker: "DAL", shares: 10 }],
+      0,
+      { AMZN: bars([200, 200, 210, 215, 218, 220, 220]), DAL: bars([50, 50, 49, 48, 47, 46, 45]) },
+      {},
+    );
+    expect(book.holdings).toBe(2);
+    expect(book.returnPct).toBeCloseTo((2 * 220 + 10 * 45) / (2 * 200 + 10 * 50) - 1, 10);
+    const recap = buildWeeklyRecap({ weekLabel: "Dec 20", practice: null, real: book, events: [] });
+    expect(recap.sections[0].text).toContain("Largest moves: AMZN +10.0%, DAL -10.0%");
+    expect(recap.sections[0].text).toContain("finished the week -1.1%");
+  });
+
+  it("says plainly when a book has no holdings instead of 0.0%", () => {
+    const recap = buildWeeklyRecap({
+      weekLabel: "Dec 20",
+      practice: bookWeek("practice", [], 10000, {}, {}),
+      real: bookWeek("real", [], 0, {}, {}),
+      events: [],
+    });
+    expect(recap.sections.map((section) => section.text)).toEqual(["No holdings in your practice portfolio yet.", "No real holdings added yet."]);
+  });
+
+  it("does not claim 0.0% when prices are unavailable", () => {
+    const book = bookWeek("real", [{ ticker: "AMZN", shares: 1 }], 0, {}, {});
+    expect(book.returnPct).toBeNull();
+    const recap = buildWeeklyRecap({ weekLabel: "Dec 20", practice: null, real: book, events: [] });
+    expect(recap.sections[0].text).toContain("isn't available yet");
   });
 });

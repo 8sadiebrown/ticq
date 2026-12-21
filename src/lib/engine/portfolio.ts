@@ -463,9 +463,67 @@ export function buildInsights(input: {
 
 export type RecapBook = {
   kind: BookKind;
-  returnPct: number;
+  /** null when it can't be computed from real prices. */
+  returnPct: number | null;
+  /** Number of holdings in the book; 0 means the book is empty. */
+  holdings?: number;
+  /** day = only the latest day's prices were available. */
+  basis?: "week" | "day";
   movers: { ticker: string; changePct: number }[];
 };
+
+export type WeekBar = { close: number };
+
+/**
+ * One holding's move over the last 5 trading days from stored daily closes.
+ * Falls back to the latest day's change from the quote when there isn't enough history yet.
+ */
+export function weekMove(
+  bars: WeekBar[] | undefined,
+  quote?: { price: number; prev_close: number } | null,
+): { returnPct: number | null; basis: "week" | "day" | "none"; start: number | null; end: number | null } {
+  const closes = (bars ?? []).filter((bar) => bar.close > 0);
+  if (closes.length >= 6) {
+    const start = closes[closes.length - 6].close;
+    const end = closes[closes.length - 1].close;
+    return { returnPct: end / start - 1, basis: "week", start, end };
+  }
+  if (quote && quote.price > 0 && quote.prev_close > 0) return { returnPct: quote.price / quote.prev_close - 1, basis: "day", start: quote.prev_close, end: quote.price };
+  return { returnPct: null, basis: "none", start: null, end: null };
+}
+
+/** A book's move over the week: today's positions valued at the start and end prices (cash unchanged). */
+export function bookWeek(
+  kind: BookKind,
+  positions: { ticker: string; shares: number }[],
+  cash: number,
+  bars: Record<string, WeekBar[]>,
+  quotes: Record<string, { price: number; prev_close: number } | undefined>,
+): RecapBook {
+  const held = positions.filter((position) => position.shares !== 0);
+  if (!held.length) return { kind, returnPct: null, movers: [], holdings: 0 };
+  let startValue = Math.max(0, cash);
+  let endValue = Math.max(0, cash);
+  let counted = 0;
+  let weekCount = 0;
+  const movers: { ticker: string; changePct: number }[] = [];
+  for (const position of held) {
+    const move = weekMove(bars[position.ticker], quotes[position.ticker]);
+    if (move.returnPct === null || move.start === null || move.end === null) continue;
+    counted++;
+    if (move.basis === "week") weekCount++;
+    startValue += position.shares * move.start;
+    endValue += position.shares * move.end;
+    movers.push({ ticker: position.ticker, changePct: move.returnPct });
+  }
+  return {
+    kind,
+    returnPct: counted && startValue > 0 ? endValue / startValue - 1 : null,
+    movers,
+    holdings: held.length,
+    basis: weekCount ? "week" : "day",
+  };
+}
 
 export function buildWeeklyRecap(input: {
   weekLabel: string;
@@ -477,13 +535,21 @@ export function buildWeeklyRecap(input: {
   for (const book of [input.practice, input.real]) {
     if (!book) continue;
     const label = book.kind === "practice" ? "Practice portfolio" : "Real holdings";
+    if (book.holdings === 0) {
+      sections.push({ label, text: book.kind === "practice" ? "No holdings in your practice portfolio yet." : "No real holdings added yet." });
+      continue;
+    }
+    if (book.returnPct === null) {
+      sections.push({ label, text: label + ": price history isn't available yet, so this week's move can't be shown." });
+      continue;
+    }
     const movers = [...book.movers].sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 3);
     const moverText = movers.length
-      ? ` Largest moves: ${movers.map((mover) => `${mover.ticker} ${pct(mover.changePct)}`).join(", ")}.`
+      ? ` Largest moves: ${movers.map((mover) => `${mover.ticker} ${recapPct(mover.changePct)}`).join(", ")}.`
       : "";
     sections.push({
       label,
-      text: `${label} finished the week ${pct(book.returnPct)}.${moverText}`,
+      text: `${label} ${book.basis === "day" ? "moved" : "finished the week"} ${recapPct(book.returnPct)}${book.basis === "day" ? " on the latest trading day (a full week of prices isn't stored yet)" : ""}.${moverText}`,
     });
   }
   const names = sections.map((section) => section.label.toLowerCase()).join(" and ");
@@ -506,6 +572,14 @@ const NOT_ADVICE_SHORT = "Educational only. Not a recommendation and not a guara
 function usd(value: number): string {
   const sign = value < 0 ? "-" : "";
   return `${sign}$${Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+}
+
+/** Percent for the recap: two decimals for moves under 0.1%, and never "-0.0%". */
+export function recapPct(value: number): string {
+  const digits = Math.abs(value) < 0.001 && value !== 0 ? 2 : 1;
+  const text = (value * 100).toFixed(digits);
+  if (Number(text) === 0) return "0.0%";
+  return `${value > 0 ? "+" : ""}${text}%`;
 }
 
 export function pct(value: number): string {
