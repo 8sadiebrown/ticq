@@ -33,15 +33,15 @@ async function Body({ searchParams }: { searchParams: Promise<{ score?: string; 
         <input type="hidden" name="date" value={date} />
         <input type="hidden" name="questions" value={JSON.stringify(source)} />
         {questions.map((question, index) => (
-          <fieldset key={question.id} className="panel">
-            <legend>{question.prompt}</legend>
+          <div key={question.id} className="panel quiz-question" role="radiogroup" aria-labelledby={`q${index}-prompt`}>
+            <p className="quiz-prompt" id={`q${index}-prompt`}>{question.prompt}</p>
             {question.choices.map((choice, choiceIndex) => (
-              <label key={choice} className="row">
+              <label key={choice} className="choice">
                 <input type="radio" name={`q${index}`} value={choiceIndex} required />
-                {choice}
+                <span>{choice}</span>
               </label>
             ))}
-          </fieldset>
+          </div>
         ))}
         <button className="btn" type="submit">Submit</button>
       </form>

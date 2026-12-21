@@ -642,3 +642,19 @@ html.has-mini-player .main { padding-bottom: calc(48px + var(--mini-player-h, 15
   html.has-mini-player .main { padding-bottom: calc(var(--nav) + var(--mini-player-h, 150px) + 32px + env(safe-area-inset-bottom)); }
   html.has-mini-player .shell-onboarding .main { padding-bottom: calc(var(--mini-player-h, 150px) + 32px + env(safe-area-inset-bottom)); }
 }
+
+/* Quiz questions (daily quiz and lesson "Check yourself"): the prompt sits inside the card, not on its border
+   (iOS draws <legend> on the fieldset border), and each radio stays beside its answer even when the text wraps. */
+.quiz-question { display: grid; gap: 4px; }
+.quiz-prompt { font-weight: 680; font-size: 17px; line-height: 1.35; margin: 0 0 8px; }
+label.choice {
+  display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px;
+  min-height: 44px; padding: 10px 0; cursor: pointer; min-width: 0;
+}
+label.choice input[type="radio"] { flex: none; flex-shrink: 0; margin: 2px 0 0; }
+label.choice > span { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
+/* Checkbox rows that use .row: keep the box beside its text when the text wraps. */
+label.row:has(> input[type="checkbox"]), label.row:has(> input[type="radio"]) { flex-wrap: nowrap; align-items: flex-start; }
+label.row > input[type="checkbox"], label.row > input[type="radio"] { flex: none; margin-top: 2px; }
+label.check-inline { flex-wrap: nowrap; align-items: flex-start; }
+label.check-inline input { flex: none; margin-top: 1px; }

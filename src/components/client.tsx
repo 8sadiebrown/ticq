@@ -592,21 +592,21 @@ export function LessonQuiz({
   return (
     <div className="grid">
       {questions.map((question, index) => (
-        <fieldset key={question.prompt} className="panel">
-          <legend>{question.prompt}</legend>
+        <div key={question.prompt} className="panel quiz-question" role="radiogroup" aria-labelledby={`lesson-${index}-prompt`}>
+          <p className="quiz-prompt" id={`lesson-${index}-prompt`}>{question.prompt}</p>
           {question.choices.map((choice, choiceIndex) => (
-            <label key={choice} className="row">
+            <label key={choice} className="choice">
               <input
                 type="radio"
                 name={`lesson-${index}`}
                 checked={picked[index] === choiceIndex}
                 onChange={() => setPicked((current) => current.map((value, i) => (i === index ? choiceIndex : value)))}
               />
-              {choice}
+              <span>{choice}</span>
             </label>
           ))}
           {checked ? <p className="muted">{question.explain}</p> : null}
-        </fieldset>
+        </div>
       ))}
       <button type="button" className="btn" onClick={() => setChecked(true)}>Check answers</button>
       {checked ? (
